@@ -1159,3 +1159,10 @@ html, body { overflow-x: clip; }
   mask-image: radial-gradient(ellipse 56% 54% at 49% 50%, #000 48%, rgba(0, 0, 0, .72) 70%, rgba(0, 0, 0, .32) 88%, transparent 100%),
     radial-gradient(ellipse 22% 11% at 17% 69%, #000 55%, transparent 100%);
   mask-composite: add; }
+
+/* round 28: only a thin band at the very edges turns a little see-through */
+.who-photo img {
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, .55) 0, #000 7%, #000 93%, rgba(0, 0, 0, .55) 100%), linear-gradient(180deg, rgba(0, 0, 0, .55) 0, #000 7%, #000 93%, rgba(0, 0, 0, .55) 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, .55) 0, #000 7%, #000 93%, rgba(0, 0, 0, .55) 100%), linear-gradient(180deg, rgba(0, 0, 0, .55) 0, #000 7%, #000 93%, rgba(0, 0, 0, .55) 100%);
+  mask-composite: intersect; }
