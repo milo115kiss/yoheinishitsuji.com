@@ -1,0 +1,811 @@
+/* Behaviour for the new design (loaded after shader.js, stage.js and site.js).
+   site.js still does the old site's effects: particle titles, trail, portrait hue,
+   page peel, glitch, "I am you", Fibonacci, the universe, search. */
+(() => {
+  const root = document.documentElement;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const W = window.SHADER_WORKS || {};
+  const S = window.Stage || { set() {}, veil() {}, pause() {}, paused: () => false, ok: false };
+  const ja = root.lang === 'ja';
+
+  /* ---------- header turns solid once you scroll ---------- */
+  const bar = document.querySelector('.top');
+  const onScroll = () => bar && bar.classList.toggle('solid', scrollY > 24);
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+
+
+  /* ---------- the five ways in: one question at a time ----------
+     Choosing a way in never touches the live piece. Instead the question decodes into
+     the new one in that world's colour, the world's name rises huge and faint behind
+     it, and the chosen dot sends out a ring. On a phone the first tap shows, the second
+     goes in. */
+  const ask = document.querySelector('[data-ask]');
+  if (ask) {
+    const topics = [...document.querySelectorAll('.topics a')];
+    const asks = ask.closest('.asks');
+    const ghost = document.createElement('div'); ghost.className = 'ghost-word'; ghost.setAttribute('aria-hidden', 'true');
+    if (asks) asks.prepend(ghost);
+    const GL = ja ? 'アイウエオカキクケコ01ΣΔ∞' : '01<>/\\|=+*#ΣΔ∞{}';
+    let i = 0, hold = false, armed = null, touchy = false, run = 0;
+    const scramble = (el, text) => {
+      const id = ++run, chars = [...text], n = chars.length, t0 = performance.now(), dur = Math.min(700, 240 + n * 12);
+      el.setAttribute('aria-label', text);
+      const step = now => {
+        if (id !== run) return;
+        const k = Math.min(1, (now - t0) / dur), fixed = Math.floor(k * n);
+        el.textContent = chars.map((c, j) => j < fixed || c === ' ' ? c : GL[(Math.random() * GL.length) | 0]).join('');
+        if (k < 1) requestAnimationFrame(step); else el.textContent = text;
+      };
+      requestAnimationFrame(step);
+    };
+    const show = (j, instant) => {
+      i = (j + topics.length) % topics.length;
+      const t = topics[i];
+      topics.forEach(x => x.toggleAttribute('aria-current', x === t));
+      const kind = [...t.classList].find(c => c !== 'topic') || '';
+      if (asks) asks.dataset.kind = kind;
+      ghost.textContent = t.textContent.trim();
+      ghost.classList.remove('in'); void ghost.offsetWidth; ghost.classList.add('in');
+      ask.href = t.hash;
+      if (instant || reduce) { ask.textContent = t.dataset.q; return; }
+      scramble(ask, t.dataset.q);
+      t.classList.remove('ping'); void t.offsetWidth; t.classList.add('ping');
+    };
+    addEventListener('pointerdown', e => { touchy = e.pointerType === 'touch'; }, { passive: true, capture: true });
+    topics.forEach((t, j) => {
+      t.addEventListener('mouseenter', () => { hold = true; if (i !== j) show(j); });
+      t.addEventListener('focus', () => { hold = true; if (i !== j) show(j); });
+      t.addEventListener('mouseleave', () => { hold = false; });
+      t.addEventListener('click', e => {
+        if (!touchy || armed === t) return;          // second tap (or a mouse click) goes in
+        e.preventDefault(); armed = t; hold = true; root.classList.add('touch-peek'); show(j);
+      });
+    });
+    show(0, true);
+    if (!reduce) setInterval(() => { if (!hold && !document.hidden) show(i + 1); }, 4200);
+  }
+
+  /* ---------- which piece the stage shows, and how veiled, follows the section in view ---------- */
+  const zones = [...document.querySelectorAll('[data-stage], [data-veil]')];
+  let zoneVeil = 1, zoneKey = null, zoneEl = null;
+  if (zones.length) {
+    var current = null;
+    var apply = el => {
+      if (!el || el === current) return;
+      if (root.classList.contains('in-proj')) { current = el; return; }
+      current = el;
+      if (el.dataset.stage) {
+        if (el.classList.contains('screen') && S.mount) S.mount(el);
+        S.set(el.dataset.stage); S.veil(el.dataset.veil !== undefined ? el.dataset.veil : 0);
+      } else if (el.dataset.veil !== undefined) S.veil(el.dataset.veil);
+      zoneVeil = el.dataset.veil !== undefined ? +el.dataset.veil : zoneVeil; zoneKey = el.dataset.stage || zoneKey; zoneEl = el;
+      root.classList.remove('peek');
+      document.querySelectorAll('.rail a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + el.id));
+      if (typeof screensFade === 'function') screensFade();
+    };
+    const io = new IntersectionObserver(es => {
+      // the zone crossing the middle of the screen wins
+      const mid = es.filter(e => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+      if (mid) apply(mid.target);
+    }, { rootMargin: '-45% 0px -45% 0px', threshold: [0, 0.01] });
+    zones.forEach(z => io.observe(z));
+    apply(zones[0]);
+  }
+
+  /* ---------- the chapters: one projection fixed behind them all. It fades in as the
+     first chapter arrives and out as the last one leaves, following the scroll, and
+     between chapters the pieces cross-fade rather than cut. ---------- */
+  const chapters = [...document.querySelectorAll('.chapter[data-proj]')], proj = document.querySelector('.proj .screen');
+  if (chapters.length && proj && S.mount) {
+    const narrow = () => innerWidth < 761, PEAK = () => narrow() ? 0.32 : 0.42;
+    let on = false, tick = 0;
+    const sm = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+    const update = () => {
+      tick = 0;
+      const vh = innerHeight, mid = vh / 2, a = chapters[0].getBoundingClientRect(), b = chapters[chapters.length - 1].getBoundingClientRect();
+      const f = sm((vh * 0.9 - a.top) / (vh * 0.4)) * sm((b.bottom - vh * 0.7) / (vh * 0.3));
+      if (f <= 0.001) {
+        if (on) { on = false; root.classList.remove('in-proj'); if (current && current.dataset) { const el = current; current = null; apply(el); } else S.veil(1); }
+        return;
+      }
+      const ch = chapters.find(c => { const r = c.getBoundingClientRect(); return r.top <= mid && r.bottom > mid; })
+        || (a.top > mid ? chapters[0] : chapters[chapters.length - 1]);
+      const r = ch.getBoundingClientRect();
+      // between two chapters the piece dims to almost nothing, is swapped there, and comes back
+      const g = 0.08 + 0.92 * sm(Math.min(mid - r.top, r.bottom - mid) / (vh * 0.22));
+      if (!on) { on = true; root.classList.add('in-proj'); S.mount(proj); }
+      if (proj !== document.getElementById('stage').parentElement) S.mount(proj);
+      // the piece sits on the side away from the text
+      const t = ch.querySelector('.ch-in, .band'), tr = t && t.getBoundingClientRect();
+      const side = narrow() ? 'top' : (tr && tr.left + tr.width / 2 > innerWidth / 2 ? 'left' : 'right');
+      if (g < 0.2 || !proj.dataset.side) proj.dataset.side = side;
+      if (g < 0.2 || !S.key) S.set(ch.dataset.proj);
+      S.veil(1 - f * g * PEAK() / 0.94);
+      document.querySelectorAll('.rail a').forEach(x => x.toggleAttribute('aria-current', x.hash === '#' + ch.id));
+    };
+    addEventListener('scroll', () => { if (!tick) tick = requestAnimationFrame(update); }, { passive: true });
+    addEventListener('resize', () => { if (!tick) tick = requestAnimationFrame(update); });
+    update();
+  }
+
+  /* ---------- the in-page screens (the theatre, the closing piece) fade with the scroll
+     instead of cutting when the next section reaches the middle ---------- */
+  const screens = [...document.querySelectorAll('.screen[data-stage]:not(.bg)')];
+  if (screens.length && S.mount) {
+    const sm = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+    let tk = 0;
+    var screensFade = () => {
+      tk = 0;
+      if (root.classList.contains('in-proj')) return;
+      const vh = innerHeight;
+      let best = null, be = 0;
+      screens.forEach(s => {
+        // a sticky screen stays put while its section scrolls on, so clip it to the section
+        const r = s.getBoundingClientRect(), q = (s.closest('section') || s).getBoundingClientRect();
+        const top = Math.max(r.top, q.top), bot = Math.min(r.bottom, q.bottom);
+        const e = sm(Math.min(s.hasAttribute('data-last') ? bot / (vh * 0.3) : (bot - vh * 0.2) / (vh * 0.3), (vh * 0.75 - top) / (vh * 0.35))); if (e > be) { be = e; best = s; }
+      });
+      if (!best || be <= 0.001) { if (screens.includes(document.getElementById('stage').parentElement)) S.veil(1); return; }
+      if (document.getElementById('stage').parentElement !== best) S.mount(best);
+      if (S.key !== best.dataset.stage) S.set(best.dataset.stage);
+      S.veil(1 - be);
+    };
+    addEventListener('scroll', () => { if (!tk) tk = requestAnimationFrame(screensFade); }, { passive: true });
+    screensFade();
+  }
+
+  /* ---------- statements (.verse): dim grains, like the menu's, rise out of the words when the
+     statement comes into view, then a slow trickle keeps drifting off them while it stays ---------- */
+  const verseDust = [...document.querySelectorAll('.verse')];
+  if (verseDust.length && !reduce) verseDust.forEach(v => {
+    const cv = document.createElement('canvas'); cv.className = 'vdust'; cv.setAttribute('aria-hidden', 'true'); v.prepend(cv);
+    const cx = cv.getContext('2d'); let P = [], raf = 0, seen = false, W = 0, H = 0, lines = [], px = -1e4, py = -1e4, born = -1e9;
+    const fit = () => {
+      const d = Math.min(2, devicePixelRatio || 1), r = v.getBoundingClientRect(); W = r.width; H = r.height + 80;
+      cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0);
+      lines = [...v.querySelectorAll('p')].map(p => { const g = document.createRange(); g.selectNodeContents(p); const q = g.getBoundingClientRect(); return { x: q.left - r.left, y: q.top - r.top + 40, w: q.width, h: q.height }; });
+    };
+    const grain = (burst) => {
+      const L = lines[(Math.random() * lines.length) | 0]; if (!L) return null;
+      const x = L.x + Math.random() * L.w, y = L.y + L.h * (.25 + Math.random() * .6), a = Math.random() * Math.PI * 2, s = burst ? .4 + Math.random() * 1.8 : .08 + Math.random() * .3;
+      return { x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s * .6 - (burst ? .2 : .25), w: (Math.random() - .5) * .016, s: Math.random() < .15 ? 1.8 : 1.1, a: .2 + Math.random() * .35, life: burst ? 5200 + Math.random() * 2600 : 3000 + Math.random() * 2400, t: 0 };
+    };
+    let last = 0;
+    const tick = now => {
+      raf = 0; const dt = last ? Math.min(50, now - last) : 16; last = now;
+      if (seen && P.length < 340) { const g = grain(false); if (g) P.push(g); }
+      cx.clearRect(0, 0, W, H);
+      const r = v.getBoundingClientRect(), mx = px - r.left, my = py - r.top + 40;
+      P = P.filter(q => {
+        q.t += dt; if (q.t > q.life) return false;
+        const c = Math.cos(q.w), sn = Math.sin(q.w), vx = q.vx * c - q.vy * sn; q.vy = q.vx * sn + q.vy * c; q.vx = vx;
+        const dx = q.x - mx, dy = q.y - my, d2 = dx * dx + dy * dy;
+        if (d2 < 6400) { const f = (1 - d2 / 6400) * .6 / Math.sqrt(d2 + 1); q.vx += dx * f; q.vy += dy * f; }
+        q.vx *= .985; q.vy *= .985; q.x += q.vx; q.y += q.vy;
+        const k = q.t / q.life, fade = Math.min(1, k * 6) * (1 - k);
+        cx.fillStyle = `rgba(150, 225, 255, ${(q.a * fade).toFixed(3)})`; cx.fillRect(q.x, q.y, q.s, q.s);
+        return true;
+      });
+      if (seen || P.length) raf = requestAnimationFrame(tick);
+    };
+    new IntersectionObserver(es => {
+      seen = es[0].isIntersecting;
+      if (seen) {
+        fit();
+        if (performance.now() - born > 8000) { born = performance.now(); for (let i = 0; i < 420; i++) { const g = grain(true); if (g) P.push(g); } }
+        last = 0; if (!raf) raf = requestAnimationFrame(tick);
+      }
+    }, { threshold: 0.5 }).observe(v);
+    v.addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; });
+    v.addEventListener('pointerleave', () => { px = py = -1e4; });
+    addEventListener('resize', () => { if (seen) fit(); });
+  });
+
+  /* ---------- the portrait beside the bio fades in and out with the scroll, from grey to its colours ---------- */
+  const whoPhoto = document.querySelector('.who-photo');
+  if (whoPhoto && !reduce) {
+    const sm = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+    let tk = 0;
+    const fadePhoto = () => {
+      tk = 0;
+      const vh = innerHeight, r = whoPhoto.getBoundingClientRect();
+      const e = sm(Math.min((r.bottom - vh * 0.02) / (vh * 0.6), (vh * 0.98 - r.top) / (vh * 0.6)));
+      whoPhoto.style.opacity = (0.8 * e).toFixed(3);
+      whoPhoto.style.transform = `translateY(${((1 - e) * 18).toFixed(1)}px)`;
+      whoPhoto.style.filter = `grayscale(${(1 - e).toFixed(2)}) brightness(${(0.7 + 0.3 * e).toFixed(2)})`;
+    };
+    addEventListener('scroll', () => { if (!tk) tk = requestAnimationFrame(fadePhoto); }, { passive: true });
+    addEventListener('resize', fadePhoto); fadePhoto();
+  }
+
+  /* ---------- the closing "I am you": the words stay, and grains drawn from the letters drift
+     around them: each grain has a home on the glyphs, wanders on a slow current, is pushed
+     by the pointer and comes back; now and then a few lift off upward like breath ---------- */
+  const iayDust = document.querySelector('[data-iay]');
+  if (iayDust && !reduce) {
+    const cv = iayDust.querySelector('canvas'), cx = cv.getContext('2d'), txt = iayDust.querySelector('.iay-text');
+    let P = [], W = 0, H = 0, raf = 0, seen = false, px = -1e4, py = -1e4, t0 = performance.now();
+    const fit = () => {
+      const d = Math.min(2, devicePixelRatio || 1), r = iayDust.getBoundingClientRect(); W = r.width; H = r.height;
+      cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0);
+      // sample the letters: draw the words off screen in the same font and keep lit pixels
+      const tr = txt.getBoundingClientRect(), cs = getComputedStyle(txt);
+      const off = document.createElement('canvas'); off.width = Math.ceil(W); off.height = Math.ceil(H);
+      const o = off.getContext('2d'); o.fillStyle = '#fff'; o.textBaseline = 'middle'; o.textAlign = 'center';
+      o.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; o.fillText(txt.textContent, tr.left - r.left + tr.width / 2, tr.top - r.top + tr.height / 2);
+      const data = o.getImageData(0, 0, off.width, off.height).data, homes = [], step = Math.max(2, Math.round(parseFloat(cs.fontSize) / 34));
+      for (let y = 0; y < off.height; y += step) for (let x = 0; x < off.width; x += step) if (data[(y * off.width + x) * 4 + 3] > 128) homes.push([x, y]);
+      const n = Math.min(innerWidth < 761 ? 700 : 1400, homes.length);
+      P = Array.from({ length: n }, () => { const h = homes[(Math.random() * homes.length) | 0];
+        return { hx: h[0], hy: h[1], x: h[0] + (Math.random() - .5) * W * .6, y: h[1] + (Math.random() - .5) * H, vx: 0, vy: 0, s: Math.random() < .2 ? 1.8 : 1.2, a: .35 + Math.random() * .5, ph: Math.random() * 6.28, lift: 0 }; });
+    };
+    const tick = now => {
+      raf = 0; const t = (now - t0) / 1000; cx.clearRect(0, 0, W, H);
+      const r = iayDust.getBoundingClientRect(), mx = px - r.left, my = py - r.top;
+      for (const q of P) {
+        if (!q.lift && Math.random() < .0015) q.lift = 1;
+        // a slow current around the home, plus a breath that lifts some grains away
+        const wx = Math.sin(t * .7 + q.ph + q.hy * .02) * 3, wy = Math.cos(t * .6 + q.ph + q.hx * .015) * 3;
+        let tx = q.hx + wx, ty = q.hy + wy;
+        if (q.lift) { q.lift += .012; if (q.lift >= Math.PI) q.lift = 0; else { ty -= Math.sin(q.lift) * 60; tx += Math.sin(q.lift) * Math.sin(q.ph + q.lift * 2) * 14; } }
+        q.vx += (tx - q.x) * .012; q.vy += (ty - q.y) * .012;
+        const dx = q.x - mx, dy = q.y - my, d2 = dx * dx + dy * dy;
+        if (d2 < 9000) { const f = (1 - d2 / 9000) * 1.4 / Math.sqrt(d2 + 1); q.vx += dx * f; q.vy += dy * f; }
+        q.vx *= .9; q.vy *= .9; q.x += q.vx; q.y += q.vy;
+        const tw = .6 + .4 * Math.sin(t * 2 + q.ph * 3);
+        cx.fillStyle = `rgba(170, 230, 255, ${(q.a * tw * (1 - .75 * Math.sin(Math.min(q.lift, Math.PI)))).toFixed(3)})`; cx.fillRect(q.x, q.y, q.s, q.s);
+      }
+      if (seen) raf = requestAnimationFrame(tick);
+    };
+    const start = () => { if (!P.length) fit(); if (!raf) raf = requestAnimationFrame(tick); };
+    new IntersectionObserver(es => { seen = es[0].isIntersecting; if (seen) (document.fonts ? document.fonts.ready : Promise.resolve()).then(start); }).observe(iayDust);
+    iayDust.addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; });
+    iayDust.addEventListener('pointerleave', () => { px = py = -1e4; });
+    let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (P.length) fit(); }, 200); });
+  }
+
+  /* ---------- the code of each work: shown from the very string that runs ---------- */
+  document.querySelectorAll('[data-src]').forEach(el => {
+    const w = W[el.dataset.src]; if (!w) return;
+    el.textContent = w.code;
+  });
+  document.querySelectorAll('[data-count]').forEach(el => {
+    const w = W[el.dataset.count]; if (!w) return;
+    const n = [...w.code].length;
+    if (reduce || !('IntersectionObserver' in window)) { el.textContent = n; return; }
+    el.textContent = '0';
+    const io = new IntersectionObserver(es => {
+      if (!es[0].isIntersecting) return;
+      io.disconnect();
+      const t0 = performance.now();
+      const step = now => { const k = Math.min(1, (now - t0) / 900); el.textContent = Math.round(n * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+    io.observe(el);
+  });
+  document.querySelectorAll('button[data-copy]').forEach(b => {
+    const label = b.textContent;
+    b.addEventListener('click', async () => {
+      const w = W[b.dataset.copy];
+      try { await navigator.clipboard.writeText(w.code); b.textContent = ja ? 'コピーしました' : 'Copied'; }
+      catch { b.textContent = ja ? 'コピーできませんでした' : 'Copy failed'; }
+      setTimeout(() => { b.textContent = label; }, 1600);
+    });
+  });
+  // "view code" toggles reveal the code by typing it out once
+  document.querySelectorAll('details.src').forEach(d => {
+    const pre = d.querySelector('pre'); let done = false;
+    d.addEventListener('toggle', () => {
+      if (!d.open || done || reduce) return;
+      done = true;
+      const full = pre.textContent; let i = 0;
+      pre.textContent = '';
+      const step = () => { i = Math.min(full.length, i + 6); pre.textContent = full.slice(0, i); if (i < full.length) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+  });
+
+  /* ---------- the theatre: pick a work (or let them play); the stage shows it ---------- */
+  const th = document.querySelector('[data-theatre]');
+  // the code arrives as if received: characters resolve from left to right
+  let typeRun = 0;
+  const typeCode = (el, code) => {
+    if (reduce) { el.textContent = code; return; }
+    const id = ++typeRun, chars = [...code], n = chars.length, t0 = performance.now(), dur = 900, G = '01<>{}[]/*+=;';
+    const step = now => {
+      if (id !== typeRun) return;
+      const k = Math.min(1, (now - t0) / dur), fixed = Math.floor(k * n);
+      el.textContent = chars.slice(0, fixed).join('') + (k < 1 ? chars.slice(fixed, fixed + 24).map(() => G[(Math.random() * G.length) | 0]).join('') : '');
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  if (th) {
+    const btns = [...th.querySelectorAll('[data-pick]')];
+    const q = s => th.querySelector(s);
+    const cap = q('[data-th-cap]'), cnt = q('[data-th-count]'), src = q('[data-th-src]'), post = q('[data-th-post]'), copy = q('[data-th-copy]'), auto = q('[data-th-auto]');
+    let idx = 0, timer = 0, seen = false;
+    const stop = () => { clearInterval(timer); timer = 0; };
+    const start = () => { if (!timer && seen && auto && auto.checked && !reduce && S.ok && !S.paused()) timer = setInterval(() => show(idx + 1), 9000); };
+    const show = (i, user) => {
+      idx = (i + btns.length) % btns.length;
+      const b = btns[idx], k = b.dataset.pick, w = W[k];
+      if (!w) return;
+      btns.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      const scr = th.querySelector('[data-th-screen]'); if (scr) scr.dataset.stage = k;
+      if (seen) S.set(k);
+      cap.textContent = b.dataset.cap; cnt.textContent = [...w.code].length; post.href = w.post;
+      const tt = q('[data-th-title]'); if (tt) tt.textContent = b.querySelector('b') ? b.querySelector('b').textContent : k;
+      typeCode(src, w.code);
+      if (user) { if (auto) auto.checked = false; stop(); }
+    };
+    btns.forEach((b, i) => b.addEventListener('click', () => show(i, true)));
+    if (auto) auto.addEventListener('change', () => auto.checked ? start() : stop());
+    if (!S.ok && auto) auto.closest('label').hidden = true;
+    copy && copy.addEventListener('click', async () => {
+      const w = W[btns[idx].dataset.pick], label = copy.textContent;
+      try { await navigator.clipboard.writeText(w.code); copy.textContent = ja ? 'コピーしました' : 'Copied'; } catch { copy.textContent = ja ? 'コピーできませんでした' : 'Copy failed'; }
+      setTimeout(() => { copy.textContent = label; }, 1600);
+    });
+    new IntersectionObserver(es => { seen = es[0].isIntersecting; root.classList.toggle('in-theatre', seen); if (seen) { S.set(btns[idx].dataset.pick); start(); } else stop(); }, { threshold: 0.35 }).observe(th);
+    show(0);
+  }
+
+  /* ---------- the hero line names the piece on stage and its real length ---------- */
+  const now = document.querySelector('[data-now]');
+  if (now) document.addEventListener('stage', e => {
+    const k = e.detail, w = W[k]; if (!w) return;
+    const t = now.querySelector('[data-now-title]'), n = now.querySelector('[data-now-count]'), x = now.querySelector('[data-now-post]');
+    if (t) t.textContent = now.dataset['t_' + k] || k;
+    if (n) n.textContent = [...w.code].length;
+    if (x) x.href = w.post;
+  });
+
+  /* ---------- telemetry: t (the shader's own time), resolution, frame rate ---------- */
+  const tele = document.querySelector('[data-tele]');
+  if (tele) document.addEventListener('stage-stats', e => {
+    const d = e.detail;
+    tele.textContent = `t=${d.t.toFixed(1)}s · ${d.w}×${d.h}` + (d.fps >= 10 ? ` · ${d.fps}fps` : '');
+  });
+
+  /* ---------- headings decode into place, like a signal locking on ---------- */
+  if (!reduce && 'IntersectionObserver' in window) {
+    const glyphs = ja ? 'アイウエオカキクケコ01ΣΔ∞/\\|<>' : '01<>/\\|=+*#ΣΔ∞{}';
+    const decode = el => {
+      const full = el.textContent; if (!full.trim()) return;
+      el.setAttribute('aria-label', full);
+      const n = [...full].length, t0 = performance.now(), dur = Math.min(900, 300 + n * 18);
+      const chars = [...full];
+      const step = now => {
+        const k = Math.min(1, (now - t0) / dur), fixed = Math.floor(k * n);
+        el.textContent = chars.map((c, i) => i < fixed || c === ' ' ? c : glyphs[(Math.random() * glyphs.length) | 0]).join('');
+        if (k < 1) requestAnimationFrame(step); else el.textContent = full;
+      };
+      requestAnimationFrame(step);
+    };
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); decode(e.target); } }), { threshold: 0.6 });
+    document.querySelectorAll('.hook, .th-head h2, .who .big, .essay-hero h1, .next-essay b').forEach(el => { if (!el.children.length) io.observe(el); });
+  }
+
+  /* ---------- pause motion (kept for the next visit) ---------- */
+  document.querySelectorAll('[data-motion]').forEach(b => {
+    const sync = () => {
+      const off = S.paused();
+      b.setAttribute('aria-pressed', String(off));
+      b.querySelector('span').textContent = off ? b.dataset.on : b.dataset.off;
+    };
+    b.addEventListener('click', () => { S.pause(!S.paused()); sync(); });
+    if (!S.ok) b.hidden = true; else sync();
+  });
+
+  /* ---------- ⌘K / Ctrl+K or "/" opens search ---------- */
+  addEventListener('keydown', e => {
+    const typing = /input|textarea|select/i.test(document.activeElement?.tagName || '');
+    if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing)) {
+      e.preventDefault(); document.querySelector('[data-search]')?.click();
+    }
+  });
+
+  /* ---------- video: a still image first; the player opens in a dialog on click ---------- */
+  const vdlg = document.querySelector('dialog.video');
+  document.querySelectorAll('[data-yt]').forEach(b => b.addEventListener('click', () => {
+    if (!vdlg) { open('https://www.youtube.com/watch?v=' + b.dataset.yt, '_blank', 'noopener'); return; }
+    const f = document.createElement('iframe');
+    f.src = `https://www.youtube-nocookie.com/embed/${b.dataset.yt}?autoplay=1&rel=0&playsinline=1`;
+    f.title = b.dataset.title || 'YouTube'; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true;
+    vdlg.querySelector('.frame').replaceChildren(f);
+    vdlg.showModal();
+  }));
+  if (vdlg) {
+    vdlg.addEventListener('close', () => vdlg.querySelector('.frame').replaceChildren());
+    vdlg.addEventListener('click', e => { if (e.target === vdlg) vdlg.close(); });
+  }
+
+  /* ---------- things rise in as they arrive ---------- */
+  if (!reduce && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }),
+      { rootMargin: '0px 0px -8% 0px' });
+    document.querySelectorAll('[data-rise]').forEach(el => { el.classList.add('rise'); io.observe(el); });
+  }
+
+  /* ---------- the pointer lights the card under it ---------- */
+  if (matchMedia('(hover: hover)').matches) {
+    document.querySelectorAll('.glow').forEach(c => c.addEventListener('pointermove', e => {
+      const r = c.getBoundingClientRect();
+      c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    }));
+  }
+
+  /* ---------- essay contents: built from the headings, follows your reading ---------- */
+  const toc = document.querySelector('.toc ol');
+  const essay = document.querySelector('.essay');
+  if (toc && essay) {
+    const hs = [...essay.querySelectorAll('h2[id]')];
+    hs.forEach((h, i) => {
+      h.dataset.n = String(i + 1).padStart(2, '0');
+      const li = document.createElement('li');
+      const a = document.createElement('a'); a.href = '#' + h.id; a.textContent = h.textContent;
+      li.append(a); toc.append(li);
+    });
+    if (!hs.length) toc.closest('.toc').remove();
+    const links = [...toc.querySelectorAll('a')];
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      if (e.isIntersecting) links.forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + e.target.id));
+    }), { rootMargin: '0px 0px -70% 0px' });
+    hs.forEach(h => io.observe(h));
+  }
+
+  /* ---------- the awards list opens fully on request ---------- */
+  document.querySelectorAll('[data-more]').forEach(b => b.addEventListener('click', () => {
+    document.getElementById(b.dataset.more)?.classList.add('all'); b.remove();
+  }));
+
+  /* ---------- essay pictures: each materialises line by line as it scrolls in.
+     A diagram carries a magnifier (move over it, or hold a finger on it) so its small
+     print can be read; the Abhidharma circle is rebuilt from its own pixels and scatters
+     where you touch it, then slowly returns. ---------- */
+  document.querySelectorAll('[data-holo]').forEach((f, n) => {
+    const z = f.querySelector('.hz'), img = z.querySelector('img'), meta = f.querySelector('[data-meta]');
+    if (!img) return;
+    const label = () => {};
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { f.classList.add('in'); io.disconnect(); } }), { threshold: 0.3 });
+      io.observe(f);
+    } else f.classList.add('in');
+    if (f.hasAttribute('data-loupe')) loupe(f, z, img);
+    if (f.hasAttribute('data-dust') && !reduce) dust(f, z, img, label);
+  });
+
+  function loupe(f, z, img) {
+    const L = document.createElement('div'); L.className = 'lens'; L.setAttribute('aria-hidden', 'true');
+    L.innerHTML = '<i></i><b class="mono"></b>'; z.append(L);
+    const read = L.querySelector('b');
+    const ZOOM = 1.5;
+    let on = false, px = -1, py = -1;
+    // the lens is always centred on the very point it magnifies: under the mouse, or where a finger tapped
+    const show = (cx, cy) => {
+      const r = z.getBoundingClientRect(), x = cx - r.left, y = cy - r.top;
+      if (x < 0 || y < 0 || x > r.width || y > r.height) { hide(); return; }
+      if (!on) { on = true; L.style.backgroundImage = `url("${img.currentSrc || img.src}")`; f.classList.add('zoom'); }
+      const rr = L.offsetWidth / 2;
+      L.style.transform = `translate(${x - rr}px, ${y - rr}px)`;
+      L.style.backgroundSize = `${r.width * ZOOM}px ${r.height * ZOOM}px`;
+      L.style.backgroundPosition = `${rr - x * ZOOM}px ${rr - y * ZOOM}px`;
+      read.textContent = `×${ZOOM.toFixed(1)}  ${(x / r.width).toFixed(3)} ${(y / r.height).toFixed(3)}`;
+      px = cx; py = cy;
+    };
+    const hide = () => { on = false; f.classList.remove('zoom'); };
+    // mouse and pen: follow the pointer
+    z.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') show(e.clientX, e.clientY); });
+    z.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') hide(); });
+    // touch: a tap puts the lens there and it stays (the finger is no longer in the way);
+    // tap elsewhere to move it, tap its centre again or scroll away to put it away
+    // touch: a tap puts the lens there and it stays (the finger is no longer in the way);
+    // drag to slide it (the page does not scroll while the lens is out), tap its centre to put it away
+    let down = null;
+    z.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'touch') return;
+      down = { x: e.clientX, y: e.clientY, drag: false, grab: on };
+      if (on) { try { z.setPointerCapture(e.pointerId); } catch {} }
+    });
+    z.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'touch' || !down) return;
+      if (!down.drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down.drag = true;
+      if (down.drag && (down.grab || on)) show(e.clientX, e.clientY);
+    });
+    z.addEventListener('pointerup', e => {
+      if (e.pointerType !== 'touch' || !down) return;
+      const d = down; down = null;
+      if (d.drag) return;
+      if (on && Math.hypot(e.clientX - px, e.clientY - py) < 36) hide(); else show(e.clientX, e.clientY);
+    });
+    z.addEventListener('pointercancel', () => { down = null; });
+    addEventListener('scroll', () => { if (on && px >= 0) { const r = z.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) hide(); } }, { passive: true });
+  }
+
+  function dust(f, z, img, label) {
+    const cv = document.createElement('canvas'); cv.className = 'dust'; cv.setAttribute('aria-hidden', 'true'); z.append(cv);
+    const ctx = cv.getContext('2d');
+    let W = 0, H = 0, P = null, home = null, col = null, off = null, N = 0, buf = null, raf = 0;
+    let mx = -1e4, my = -1e4, active = false, build = 0, built = false, seen = false;
+    const STEP = 3, RAD = 90;
+    function setup() {
+      const r = z.getBoundingClientRect(); W = Math.round(r.width); H = Math.round(r.height);
+      if (!W || !H || !img.naturalWidth) return false;
+      cv.width = W; cv.height = H;
+      const o = document.createElement('canvas'); o.width = W; o.height = H;
+      const oc = o.getContext('2d'); oc.drawImage(img, 0, 0, W, H);
+      let px; try { px = oc.getImageData(0, 0, W, H).data; } catch { return false; }
+      const pts = [];
+      for (let y = 0; y < H; y += STEP) for (let x = 0; x < W; x += STEP) { const i = (y * W + x) * 4; pts.push(x, y, px[i], px[i + 1], px[i + 2]); }
+      N = pts.length / 5; home = new Float32Array(N * 2); col = new Uint8Array(N * 3); P = new Float32Array(N * 2); off = new Float32Array(N * 2);
+      const cx = W / 2, cy = H / 2;
+      for (let k = 0; k < N; k++) {
+        home[k * 2] = pts[k * 5]; home[k * 2 + 1] = pts[k * 5 + 1];
+        col[k * 3] = pts[k * 5 + 2]; col[k * 3 + 1] = pts[k * 5 + 3]; col[k * 3 + 2] = pts[k * 5 + 4];
+        // each grain starts on a logarithmic spiral around the centre, far out, and falls home
+        const th = Math.random() * 6.283 * 3, rr = 6 * Math.exp(0.18 * th) + Math.random() * 30;
+        P[k * 2] = cx + Math.cos(th) * rr - home[k * 2]; P[k * 2 + 1] = cy + Math.sin(th) * rr * 0.7 - home[k * 2 + 1];
+      }
+      buf = ctx.createImageData(W, H);
+      
+      return true;
+    }
+    function draw(now) {
+      raf = 0;
+      const d = buf.data; d.fill(0);
+      let moving = false;
+      const t = Math.min(1, (now - build) / 2600);
+      for (let k = 0; k < N; k++) {
+        const hx = home[k * 2], hy = home[k * 2 + 1];
+        let ox, oy;
+        if (!built) {
+          // assemble: grains nearer the centre arrive first
+          const delay = Math.min(0.55, Math.hypot(hx - W / 2, hy - H / 2) / Math.max(W, H));
+          const u = Math.max(0, Math.min(1, (t - delay) / (1 - delay))), e = 1 - Math.pow(1 - u, 3);
+          ox = P[k * 2] * (1 - e); oy = P[k * 2 + 1] * (1 - e);
+        } else {
+          // scatter around the pointer, spring back home
+          const dx = hx + off[k * 2] - mx, dy = hy + off[k * 2 + 1] - my, dd = dx * dx + dy * dy;
+          let fx = -off[k * 2] * 0.035, fy = -off[k * 2 + 1] * 0.035;
+          if (dd < RAD * RAD) { const dl = Math.sqrt(dd) || 1, s = (RAD - dl) / RAD * 2.2; fx += dx / dl * s + (Math.random() - .5) * .6; fy += dy / dl * s + (Math.random() - .5) * .6; }
+          P[k * 2] = (P[k * 2] + fx) * 0.9; P[k * 2 + 1] = (P[k * 2 + 1] + fy) * 0.9;
+          off[k * 2] += P[k * 2]; off[k * 2 + 1] += P[k * 2 + 1];
+          ox = off[k * 2]; oy = off[k * 2 + 1];
+          const far = Math.abs(ox) + Math.abs(oy) > 0.6;
+          if (far) moving = true;
+          const near = (hx - mx) * (hx - mx) + (hy - my) * (hy - my) < (RAD + 30) * (RAD + 30);
+          if (!far && !near) continue;   // the picture itself shows there
+        }
+        const x = (hx + ox) | 0, y = (hy + oy) | 0;
+        if (x < 0 || y < 0 || x >= W - 1 || y >= H - 1) continue;
+        const c = k * 3;
+        for (let j = 0; j < 2; j++) { const i = ((y + j) * W + x) * 4; d[i] = col[c]; d[i + 1] = col[c + 1]; d[i + 2] = col[c + 2]; d[i + 3] = 255; d[i + 4] = col[c]; d[i + 5] = col[c + 1]; d[i + 6] = col[c + 2]; d[i + 7] = 255; }
+      }
+      ctx.putImageData(buf, 0, 0);
+      if (!built) {
+        if (t >= 1) { built = true; f.classList.add('built'); }
+        raf = requestAnimationFrame(draw); return;
+      }
+      if (moving || active) raf = requestAnimationFrame(draw);
+    }
+    const go = () => { if (!raf) raf = requestAnimationFrame(draw); };
+    const start = () => {
+      if (seen) return; seen = true;
+      if (!setup()) { f.classList.add('built'); return; }
+      f.classList.add('dusting'); build = performance.now(); go();
+    };
+    const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { if (img.complete) start(); else img.addEventListener('load', start, { once: true }); } }, { threshold: 0.45 });
+    io.observe(f);
+    const at = e => { const r = z.getBoundingClientRect(); mx = (e.clientX - r.left) * W / r.width; my = (e.clientY - r.top) * H / r.height;
+      z.style.setProperty('--mx', (e.clientX - r.left) + 'px'); z.style.setProperty('--my', (e.clientY - r.top) + 'px'); };
+    z.addEventListener('pointermove', e => { if (!built) return; at(e); active = true; f.classList.add('touching'); go(); });
+    z.addEventListener('pointerdown', e => { if (!built) return; at(e); active = true; f.classList.add('touching'); go(); });
+    const leave = () => { active = false; mx = my = -1e4; f.classList.remove('touching'); go(); };
+    ['pointerleave', 'pointercancel', 'pointerup'].forEach(t => z.addEventListener(t, e => { if (t !== 'pointerup' || e.pointerType === 'touch') leave(); }));
+  }
+
+  /* ---------- the name: his old "text made of spikes" (each pixel of the letters is a
+     short line pushed around by planets on Lissajous orbits, one of them the pointer),
+     drawn as a field around the letters; a letter glitches when touched; and "& an alien"
+     melts into "I am you" through the old threshold filter while the pointer is on the name. ---------- */
+  (() => {
+    const h1 = document.querySelector('[data-field]'); if (!h1) return;
+    const target = h1.querySelector('.reveal') || h1;
+    if (!target.querySelector('.ch')) {
+      const txt = target.textContent; target.textContent = '';
+      [...txt].forEach(c => { if (/\s/.test(c)) { target.append(c); return; } const s = document.createElement('span'); s.className = 'ch nf'; s.textContent = c; target.append(s); });
+    }
+    // touch a letter: it glitches for a moment
+    if (!reduce) target.querySelectorAll('.ch').forEach(ch => ch.addEventListener('pointerenter', () => {
+      if (!ch.animate) return;
+      ch.animate([{ translate: '0 0', textShadow: 'none' }, { translate: '-.04em 0', textShadow: '.06em 0 rgba(255,60,90,.8), -.06em 0 rgba(60,220,255,.8)' },
+        { translate: '.03em -.02em', textShadow: '-.04em 0 rgba(255,60,90,.7), .05em 0 rgba(60,220,255,.7)' }, { translate: '0 0', textShadow: 'none' }],
+        { duration: 360, easing: 'steps(4)' });
+    }));
+    // "& an alien" ⇄ "I am you"
+    const mo = document.querySelector('.alias .morph');
+    if (mo && !reduce) {
+      const [s1, s2] = mo.children, A = ['& an alien', 'I am you'];
+      let want = 0, have = 0, m = 1, raf2 = 0, t0 = 0;
+      const step = now => {
+        raf2 = 0;
+        m = Math.min(1, ((now || performance.now()) - t0) / 1100);
+        const f2 = m, f1 = 1 - m;
+        s2.style.filter = `blur(${Math.min(8 / (f2 || 1e-3) - 8, 100)}px)`; s2.style.opacity = Math.pow(f2, 0.4);
+        s1.style.filter = `blur(${Math.min(8 / (f1 || 1e-3) - 8, 100)}px)`; s1.style.opacity = Math.pow(f1, 0.4);
+        if (m < 1) raf2 = requestAnimationFrame(step);
+        else { s1.textContent = A[have]; s1.style.filter = ''; s1.style.opacity = 1; s2.style.opacity = 0; mo.classList.remove('melting'); if (want !== have) to(want); }
+      };
+      const to = i => { want = i; if (i === have || raf2 || m < 1) return; s1.textContent = A[have]; s2.textContent = A[i]; have = i; m = 0; t0 = performance.now(); mo.classList.add('melting'); step(t0); };
+      h1.addEventListener('pointerenter', () => to(1)); h1.addEventListener('pointerleave', () => to(0));
+      h1.addEventListener('click', () => to(have ? 0 : 1));
+    }
+    if (reduce) return;
+    const cv = document.createElement('canvas'); cv.className = 'namefield'; cv.setAttribute('aria-hidden', 'true');
+    h1.parentElement.insertBefore(cv, h1);
+    const ctx = cv.getContext('2d');
+    const DPR = Math.min(2, window.devicePixelRatio || 1), PAD = 48;
+    let W = 0, H = 0, ox = 0, oy = 0, pts = null, vel = null, N = 0, L = 10, run = false, raf = 0, T = 0;
+    const planets = [{ x: -1e4, y: -1e4, g: 3000, me: true }, { g: 500 }, { g: 500 }, { g: 500 }];
+    const a = Math.round(Math.random() + 2), b = Math.round(Math.random() + 2);
+    function setup() {
+      const pr = h1.parentElement.getBoundingClientRect(), r = target.getBoundingClientRect();
+      ox = r.left - pr.left - PAD; oy = r.top - pr.top - PAD; W = Math.round(r.width + PAD * 2); H = Math.round(r.height + PAD * 2);
+      Object.assign(cv.style, { left: ox + 'px', top: oy + 'px', width: W + 'px', height: H + 'px' });
+      cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+      const cs = getComputedStyle(target), fs = parseFloat(cs.fontSize); L = Math.max(4, fs * 0.085);
+      const o = document.createElement('canvas'); o.width = W; o.height = H; const oc = o.getContext('2d');
+      oc.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; oc.strokeStyle = '#fff'; oc.lineWidth = 1; oc.textBaseline = 'alphabetic';
+      target.querySelectorAll('.ch').forEach(ch => {
+        const q = ch.getBoundingClientRect(), mt = oc.measureText(ch.textContent);
+        const asc = mt.fontBoundingBoxAscent || fs * .8, desc = mt.fontBoundingBoxDescent || fs * .2;
+        const base = q.top + (q.height - (asc + desc)) / 2 + asc;
+        oc.strokeText(ch.textContent, q.left - r.left + PAD, base - r.top + PAD);
+      });
+      const d = oc.getImageData(0, 0, W, H).data, all = [];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 100) all.push(x, y);
+      const keep = Math.max(1, Math.round(all.length / 2 / 2600));
+      pts = []; for (let i = 0; i < all.length; i += 2 * keep) pts.push(all[i], all[i + 1]);
+      N = pts.length / 2; pts = Float32Array.from(pts); vel = new Float32Array(N * 2);
+      for (let k = 0; k < N; k++) vel[k * 2 + 1] = L;
+    }
+    function frame(now) {
+      raf = 0; if (!run) return;
+      T = now / 50;
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+      for (let i = 1; i < planets.length; i++) {
+        const ang = Math.PI * 2 / (planets.length - 1) * i;
+        planets[i].x = (W / 2.2) * Math.sin(a * T / 100 + ang) + W / 2; planets[i].y = (H / 2.2) * Math.sin(b * T / 100 + ang) + H / 2;
+      }
+      const hue = 198 + Math.sin(now / 2400) * 20;
+      ctx.strokeStyle = `hsla(${hue}, 55%, 74%, .42)`; ctx.lineWidth = 1 / DPR * 1.4; ctx.beginPath();
+      for (let k = 0; k < N; k++) {
+        const x = pts[k * 2], y = pts[k * 2 + 1];
+        let vx = vel[k * 2], vy = vel[k * 2 + 1];
+        for (const p of planets) { const dx = x - p.x, dy = y - p.y, l = Math.hypot(dx, dy) || 1, g = Math.min(p.g / l, 40); vx += dx / l * g; vy += dy / l * g; }
+        const vl = Math.hypot(vx, vy) || 1; if (vl > L) { vx = vx / vl * L; vy = vy / vl * L; }
+        vel[k * 2] = vx; vel[k * 2 + 1] = vy;
+        ctx.moveTo(x, y); ctx.lineTo(x + vx, y + vy);
+      }
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(219,219,219,.9)';
+      for (let i = 1; i < planets.length; i++) { ctx.beginPath(); ctx.arc(planets[i].x, planets[i].y, 2.4, 0, 6.283); ctx.fill(); }
+      raf = requestAnimationFrame(frame);
+    }
+    const hero = h1.closest('section') || document.body;
+    hero.addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(); planets[0].x = e.clientX - r.left; planets[0].y = e.clientY - r.top; });
+    hero.addEventListener('pointerleave', () => { planets[0].x = planets[0].y = -1e4; });
+    const begin = () => { try { setup(); } catch { return; } cv.classList.add('on');
+      new IntersectionObserver(es => { run = es[0].isIntersecting && !document.hidden; if (run && !raf) raf = requestAnimationFrame(frame); }).observe(cv); };
+    // wait for the web font and for the letters to settle, so the field matches them
+    const chs = target.querySelectorAll('.ch'), lastCh = chs[chs.length - 1];
+    let begun = false; const once = () => { if (!begun) { begun = true; begin(); } };
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
+      if (lastCh && getComputedStyle(lastCh).animationName === 'settle') { lastCh.addEventListener('animationend', () => setTimeout(once, 60), { once: true }); setTimeout(once, 3200); }
+      else setTimeout(once, 200);
+    });
+    let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { try { setup(); } catch {} }, 200); });
+    document.addEventListener('visibilitychange', () => { run = !document.hidden && cv.classList.contains('on'); if (run && !raf) raf = requestAnimationFrame(frame); });
+  })();
+
+  /* ---------- phyllotaxis: points placed one by one, each turned by the same angle.
+     Move across it to change the angle; only at the golden angle (137.508°) do they pack
+     with no gaps, the way a sunflower does. ---------- */
+  document.querySelectorAll('[data-phyllo]').forEach(fig => {
+    const cv = fig.querySelector('canvas'), ctx = cv.getContext('2d');
+    const out = fig.querySelector('[data-ph-angle]'), st = fig.querySelector('[data-ph-state]');
+    const GOLD = 137.50776, N = 900;
+    let ang = GOLD, want = GOLD, raf = 0, t0 = performance.now(), visible = false, touched = false;
+    const size = () => { const d = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth; cv.width = w * d; cv.height = w * 0.62 * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
+    const draw = now => {
+      const w = cv.clientWidth, h = w * 0.62;
+      if (!touched && !reduce) want = GOLD + Math.sin((now - t0) / 2600) * 1.6;
+      ang += (want - ang) * 0.12;
+      ctx.clearRect(0, 0, w, h);
+      const off = Math.abs(ang - GOLD), lock = Math.max(0, 1 - off / 0.25);
+      const R = h * 0.46, step = ang * Math.PI / 180;
+      for (let i = 1; i <= N; i++) {
+        const r = R * Math.sqrt(i / N), a = i * step;
+        const x = w / 2 + r * Math.cos(a), y = h / 2 + r * Math.sin(a);
+        const hue = 190 + (i / N) * 60 - lock * 150;
+        ctx.fillStyle = `hsla(${hue},${70 + lock * 20}%,${55 + lock * 15}%,${0.35 + 0.6 * (1 - i / N) * 0.5 + lock * 0.3})`;
+        const s = 1 + 1.8 * (1 - i / N) + lock;
+        ctx.fillRect(x - s / 2, y - s / 2, s, s);
+      }
+      out.textContent = ang.toFixed(3) + '°';
+      st.textContent = lock > 0.5 ? (ja ? '黄金角' : 'golden angle') : (ja ? `黄金角まで ${off.toFixed(2)}°` : `${off.toFixed(2)}° from golden`);
+      fig.classList.toggle('lock', lock > 0.5);
+      if (visible && !reduce) raf = requestAnimationFrame(draw); else raf = 0;
+    };
+    const kick = () => { if (!raf) raf = requestAnimationFrame(draw); };
+    const setFrom = x => { const r = cv.getBoundingClientRect(); want = 130 + ((x - r.left) / r.width) * 15; touched = true; kick(); };
+    cv.addEventListener('pointermove', e => setFrom(e.clientX));
+    cv.addEventListener('pointerdown', e => setFrom(e.clientX));
+    cv.addEventListener('pointerleave', () => { touched = false; want = GOLD; kick(); });
+    new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) kick(); }).observe(cv);
+    addEventListener('resize', () => { size(); kick(); });
+    size(); requestAnimationFrame(draw);
+  });
+
+  /* ---------- the phone menu: the three lines open a portal. A circle grows out of the
+     button over the page, rings ripple outwards from it, and the destinations decode in
+     one after another. (It lives outside the header, which would otherwise clip it.) ---------- */
+  (() => {
+    const btn = document.querySelector('.burger'), nav = document.getElementById('menu');
+    if (!btn || !nav) return;
+    const ov = document.createElement('div'); ov.className = 'mnav'; ov.id = 'mnav'; ov.setAttribute('aria-hidden', 'true');
+    const links = [...nav.querySelectorAll('a')];
+    ov.innerHTML = '<canvas class="dust" aria-hidden="true"></canvas><div class="mnav-in"><p class="mono mhead"></p><ol></ol><div class="mfoot mono"></div></div>';
+    const ol = ov.querySelector('ol');
+    links.forEach((a, i) => {
+      const li = document.createElement('li'), c = a.cloneNode(true);
+      c.removeAttribute('class'); c.innerHTML = `<span class="mono i">${String(i + 1).padStart(2, '0')}</span><b>${a.textContent}</b><span class="mono arr" aria-hidden="true">→</span>`;
+      c.style.setProperty('--d', (0.12 + i * 0.06) + 's'); li.append(c); ol.append(li);
+    });
+    ov.querySelector('.mhead').textContent = `INDEX · ${String(links.length).padStart(2, '0')}`;
+    document.body.append(ov);
+    btn.setAttribute('aria-controls', 'mnav');
+    const GL = '█▓▒░<>/\\\\|=+*#01';
+    const decode = el => {
+      const txt = el.dataset.t || (el.dataset.t = el.textContent); if (reduce) { el.textContent = txt; return; }
+      let f = 0; const n = txt.length + 10;
+      const step = () => { f++; el.textContent = [...txt].map((ch, k) => k < f - 6 ? ch : (ch === ' ' ? ' ' : GL[(Math.random() * GL.length) | 0])).join(''); if (f < n) requestAnimationFrame(step); else el.textContent = txt; };
+      step();
+    };
+    const place = () => { const r = btn.getBoundingClientRect(); ov.style.setProperty('--cx', (r.left + r.width / 2) + 'px'); ov.style.setProperty('--cy', (r.top + r.height / 2) + 'px'); };
+    // dim grains stream out of the button along slow spirals and drift away
+    const cv = ov.querySelector('canvas'), cx2 = cv.getContext('2d');
+    let P = [], praf = 0, t0 = 0;
+    const burst = () => {
+      const r = btn.getBoundingClientRect(), ox = r.left + r.width / 2, oy = r.top + r.height / 2, d = Math.min(2, devicePixelRatio || 1);
+      cv.width = innerWidth * d; cv.height = innerHeight * d; cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px';
+      cx2.setTransform(d, 0, 0, d, 0, 0);
+      P = Array.from({ length: 420 }, (_, k) => { const a = Math.PI * (0.5 + Math.random() * 0.6), v = 0.6 + Math.random() * 2.6;
+        return { x: ox, y: oy, vx: Math.cos(a) * v, vy: -Math.sin(a) * v * -1, s: Math.random() < .12 ? 1.6 : 0.9, a: .12 + Math.random() * .26, w: (Math.random() - .5) * .02, born: k * 4 }; });
+      t0 = performance.now(); if (!praf) praf = requestAnimationFrame(tickP);
+    };
+    const tickP = now => {
+      praf = 0; if (!ov.classList.contains('open')) { cx2.clearRect(0, 0, cv.width, cv.height); return; }
+      const t = now - t0; cx2.clearRect(0, 0, innerWidth, innerHeight);
+      for (const q of P) {
+        if (t < q.born) continue;
+        const c = Math.cos(q.w), sn = Math.sin(q.w), vx = q.vx * c - q.vy * sn; q.vy = q.vx * sn + q.vy * c; q.vx = vx;
+        q.vx *= .992; q.vy *= .992; q.x += q.vx; q.y += q.vy + 0.05;
+        const fade = Math.max(0, 1 - (t - q.born) / 9000);
+        cx2.fillStyle = `rgba(150, 225, 255, ${(q.a * fade).toFixed(3)})`; cx2.fillRect(q.x, q.y, q.s, q.s);
+      }
+      if (t < 9500) praf = requestAnimationFrame(tickP);
+    };
+    const set = open => {
+      place();
+      ov.classList.toggle('open', open); root.classList.toggle('menu-open', open);
+      btn.setAttribute('aria-expanded', String(open)); ov.setAttribute('aria-hidden', String(!open));
+      if (open) { ol.querySelectorAll('b').forEach((b, i) => setTimeout(() => decode(b), 140 + i * 60)); if (!reduce) burst(); }
+    };
+    btn.addEventListener('click', e => { e.preventDefault(); set(!ov.classList.contains('open')); });
+    ov.addEventListener('click', e => { if (e.target.closest('a') || e.target === ov) set(false); });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && ov.classList.contains('open')) { set(false); btn.focus(); } });
+    addEventListener('resize', () => { if (innerWidth > 980 && ov.classList.contains('open')) set(false); });
+  })();
+})();

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ja" data-root="../" class="v3">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>数学アート・GLSLシェーダー｜西辻陽平 Yohei Nishitsuji</title>
+<script>(function(){var c="ja",a="../art/";if(!a||location.hash==="#lang")return;var p;try{p=localStorage.getItem("lang")}catch(e){}if(p){if(p!==c)location.replace(a);return}if(c!=="en"||/bot|crawl|spider|slurp|lighthouse|preview/i.test(navigator.userAgent))return;var l=(navigator.languages&&navigator.languages[0])||navigator.language||"";if(/^ja\b/i.test(l))location.replace(a)})()</script>
+<meta name="description" content="西辻陽平の数学アート．300文字以内のGLSLで描くフラクタルと，シミュレートされた世界．アートとは何か，表現と欲動，ART OLYMPIA などの受賞歴．">
+<meta name="google-site-verification" content="TRQry0_ynCJglgm9cD330_6_gRrNfdPVHQOsCjHfHJo">
+<link rel="canonical" href="https://yoheinishitsuji.com/art/jpn">
+<link rel="alternate" hreflang="en" href="https://yoheinishitsuji.com/art/">
+<link rel="alternate" hreflang="ja" href="https://yoheinishitsuji.com/art/jpn">
+<link rel="alternate" hreflang="x-default" href="https://yoheinishitsuji.com/art/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Yohei Nishitsuji 西辻陽平">
+<meta property="og:title" content="数学アート・GLSLシェーダー｜西辻陽平 Yohei Nishitsuji">
+<meta property="og:description" content="西辻陽平の数学アート．300文字以内のGLSLで描くフラクタルと，シミュレートされた世界．アートとは何か，表現と欲動，ART OLYMPIA などの受賞歴．">
+<meta property="og:url" content="https://yoheinishitsuji.com/art/jpn">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://yoheinishitsuji.com/img/og-art.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="数学アート・GLSLシェーダー｜西辻陽平 Yohei Nishitsuji">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@YoheiNishitsuji">
+<meta name="twitter:creator" content="@YoheiNishitsuji">
+<meta name="twitter:title" content="数学アート・GLSLシェーダー｜西辻陽平 Yohei Nishitsuji">
+<meta name="twitter:description" content="西辻陽平の数学アート．300文字以内のGLSLで描くフラクタルと，シミュレートされた世界．アートとは何か，表現と欲動，ART OLYMPIA などの受賞歴．">
+<meta name="twitter:image" content="https://yoheinishitsuji.com/img/og-art.jpg">
+<meta name="author" content="Yohei Nishitsuji 西辻陽平">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&amp;family=Geist:wght@300;400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<link rel="stylesheet" href="../css/next.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://yoheinishitsuji.com/#website", "url": "https://yoheinishitsuji.com/", "name": "Yohei Nishitsuji 西辻陽平", "alternateName": ["西辻陽平", "Yohei Nishitsuji"], "inLanguage": ["en", "ja"], "publisher": {"@id": "https://yoheinishitsuji.com/#person"}}, {"@type": "Person", "@id": "https://yoheinishitsuji.com/#person", "name": "西辻陽平", "givenName": "陽平", "familyName": "西辻", "jobTitle": ["地球物理学者", "ジェネラティブアーティスト", "数学アーティスト", "研究者"], "description": "住友商事にてフュージョンエネルギー（核融合）を中心としたエネルギー事業開発とAI応用に従事する地球物理学者．地震波・弾性波・月震の研究でデルフト工科大学PhD．GLSLによるジェネラティブアート作家．", "knowsAbout": ["フュージョンエネルギー", "核融合", "フュージョン", "核融合発電", "核融合エネルギー", "fusion energy", "エネルギー事業開発", "エネルギートランジション", "地球物理学", "地震学", "月震", "弾性波", "ジェネラティブアート", "GLSL", "フラクタル", "機械学習", "ネットワーク科学", "game theory", "ゲーム理論", "large language models", "nuclear transmutation", "核変換", "simulation hypothesis", "シミュレーション仮説"], "worksFor": {"@type": "Organization", "name": "住友商事株式会社", "alternateName": ["住商", "住友商事", "Sumitomo Corporation"], "sameAs": "https://www.sumitomocorp.com/"}, "alumniOf": {"@type": "CollegeOrUniversity", "name": "デルフト工科大学", "alternateName": "Delft University of Technology", "sameAs": "https://www.tudelft.nl/"}, "alternateName": ["西辻 陽平", "Yohei Nishitsuji", "にしつじ ようへい", "ニシツジ ヨウヘイ", "Nishitsuji Yohei"], "url": "https://yoheinishitsuji.com/", "image": "https://yoheinishitsuji.com/img/profile.jpg", "sameAs": ["https://x.com/YoheiNishitsuji", "https://twitter.com/YoheiNishitsuji", "https://www.instagram.com/yoheinishitsuji/", "https://www.youtube.com/@YoheiNishitsuji", "https://www.threads.net/@yoheinishitsuji", "https://www.facebook.com/yohei.nishitsuji", "https://www.linkedin.com/in/yoheinishitsuji/", "https://orcid.org/0000-0003-0574-5311", "https://rarible.com/yoheinishitsuji", "https://scholar.google.com/citations?user=QjwYSK8AAAAJ"]}, {"@type": "WebPage", "@id": "https://yoheinishitsuji.com/art/jpn#webpage", "url": "https://yoheinishitsuji.com/art/jpn", "name": "数学アート・GLSLシェーダー｜西辻陽平 Yohei Nishitsuji", "description": "西辻陽平の数学アート．300文字以内のGLSLで描くフラクタルと，シミュレートされた世界．アートとは何か，表現と欲動，ART OLYMPIA などの受賞歴．", "inLanguage": "ja", "isPartOf": {"@id": "https://yoheinishitsuji.com/#website"}, "author": {"@id": "https://yoheinishitsuji.com/#person"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "西辻陽平", "item": "https://yoheinishitsuji.com/jpn"}, {"@type": "ListItem", "position": 2, "name": "アート", "item": "https://yoheinishitsuji.com/art/jpn"}]}]}</script>
+<script>if(location.hostname.endsWith("yoheinishitsuji.com")){const s=document.createElement("script");s.async=1;s.src="https://www.googletagmanager.com/gtag/js?id=G-RW91J3VFP9";document.head.append(s);window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config","G-RW91J3VFP9")}</script>
+</head>
+<body class="page art">
+<a class="skip" href="#main">本文へ移動</a>
+<canvas id="stage" data-key="hl12" aria-hidden="true"></canvas>
+<div class="still-bg" aria-hidden="true"></div>
+<div class="space" aria-hidden="true"></div>
+<div class="veil" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="progress" aria-hidden="true"></div>
+<header class="top">
+  <a class="brand" href="../jpn" aria-label="Yohei Nishitsuji 西辻陽平, ホーム"><img src="../img/logo.webp" width="26" height="26" alt=""><span>Yohei Nishitsuji</span></a>
+  <nav class="menu" id="menu" aria-label="Main"><a href="../jpn#works">作品</a><a href="../art/jpn" aria-current=page>アート</a><a href="../science/jpn">研究</a><a href="../philosophy/jpn">哲学</a><a href="../abhidharma/jpn">アビダルマ</a></nav>
+  <div class="tools">
+    <button class="kbd" type="button" data-search aria-label="サイト内を検索"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span class="mono">⌘K</span></button>
+    <div class="lang" role="group" aria-label="Language / 言語"><a href="../art/#lang" data-lang="en" lang="en" hreflang="en">EN</a><a href="../art/jpn#lang" data-lang="ja" lang="ja" hreflang="ja" aria-current=true>JP</a></div>
+    <button class="burger" type="button" aria-expanded="false" aria-controls="menu" aria-label="メニュー"><span></span><span></span></button>
+  </div>
+</header>
+<main id="main">
+<header class="essay-hero">
+  <div class="screen" data-stage="hl12"></div>
+  <p class="eyebrow mono">エッセイ · 01 / 04 · 8 分で読めます</p>
+  <canvas class="spikes" data-text="Art" data-font="'Geist Mono', ui-monospace, monospace" aria-hidden="true"></canvas>
+  <h1>アート</h1>
+  <p class="lede">アートとは何か．表現としての欲動，フラクタル，GLSL，そして300文字以内のミニマルな数学アートの受賞歴．</p>
+</header>
+<div class="reader" data-veil="1">
+  <nav class="toc" aria-label="目次"><p class="mono">目次</p><ol></ol></nav>
+  <article class="essay-body">
+<article class="essay">
+<h2 id="what-is-art">What is Art?</h2>
+<p>僕たちがアートを言葉にする時には相手がいる．或いは僕たちの中に客観的な僕たち(鏡像)がいる．ここでは面倒を避ける意味でもアートの意味を確認したい．</p>
+<p>近代社会で言うアートは<a href="https://ja.wikipedia.org/wiki/ヒポクラテス" target="_blank" rel="noopener">ヒポクラテス</a>の言うアート(医療技術)ではないことは確かだろう．世間はおそらく絵画や彫刻などのマテリアル自体か文字としてアートを認識している．アートという文字言語には<a href="https://ja.wikipedia.org/wiki/シニフィアンとシニフィエ" target="_blank" rel="noopener">シニフィアン</a>が与えるイメージがあるのだろうけども，それ自体には始めから「意味」はないと思う．でも僕はそれを滔々と考えてしまう．</p>
+<p>アートの意味については<a href="https://ja.wikipedia.org/wiki/養老孟司" target="_blank" rel="noopener">養老孟司</a>先生や<a href="https://ja.wikipedia.org/wiki/千葉雅也" target="_blank" rel="noopener">千葉雅也</a>先生の知恵と言葉を織り交ぜて記したい．共感の熱が冷めない間に．</p>
+<p>環境という言葉を使う側（ヒト）には環境と使う側を分けている．環境に自分がいないと暗に認めている．</p>
+<p>僕たちが原初に持っていた<a href="https://ja.wikipedia.org/wiki/万物流転" target="_blank" rel="noopener">万物流転</a>の感受性が薄れてしまう社会構造がある．</p>
+<p>デジタル化の言葉に潜みつつ単調化する社会が広がっている．本来の多義的な解釈が「良いか悪いか」「ゼロかイチか」に縮退する傾向が強まるばかりだ．</p>
+<p>何事にも時間制約が強いと感じさせる社会構造それ自体にカラクリがあるものの，個人の縮退された思考は認知負荷が低いと言わざるを得ない．認知負荷の低さこそが現社会が必要としているものであり，コスパ・タイパ概念と密接に関係している．</p>
+<p>コスパ・タイパ概念を生み出す社会では，単調化が積極的に肯定される．単位時間あたりの行動エネルギー(表層的な価値)が増えていき，感受性のエントロピーが削ぎ落とされていく．</p>
+<div class="verse"><p>社会の単調化</p><p>つながりの鈍化</p><p>自然が置き去り</p></div>
+<p>肯定と反抗の存在は共依存である．僕たちが都市化を肯定するほど，個人の意識に関係なくアートが決定的に肯定される．だからこそ現代ではアートが浮き彫りになるのではないかと思う．都市化が存在しない世界ではアートという概念を使う意味がどこにあるのか．その時は僕たち自体がアートなのだから．</p>
+<figure class="fig holo loupe" data-holo data-loupe><div class="hz"><img src="../img/art-1-ja.webp" width="1600" height="900" alt="図：アートは人工と自然の矛盾した共存を表現する．言語と非言語，サイエンス，意識と宇宙の誕生の関係．" loading="lazy" decoding="async"></div><figcaption class="mono"><span class="hint">なぞるかタップすると拡大して読めます</span></figcaption></figure>
+
+
+<h2 id="pulsion">表現としての欲動</h2>
+<p>アートは結局のところ言語が生み出す想像と象徴であり，シニフィアンが大いに支配している．けれども，そこにはいつも言語化できない何かが残っている．言語化できないということは表層世界ではなく現実界(非言語な無意識，下部組織)の出来事と思われる．「何かが残っている」の正体が何であれ，どうにかしたいという欲動それ自体を僕は「表現」と呼ぶことにした．</p>
+<div class="verse"><p>アートは表現</p></div>
+<p>内発的でもあり外発的でもある．肯定と反抗を行ったり来たりし，その間にこそ生まれるものだと思う．或いは表層世界(象徴界が支配する想像界)と現実界の行き来かもしれない．</p>
+<p>だから僕がアートとして意味するものは必然的に“expressive arts”「表現」になる．肯定と反抗が入れ子構造で表現しているものになる．そこに原初への回帰(究極的な安心＝死)と生存本能(死への反抗=生)のせめぎ合いを見る．</p>
+<figure class="fig holo" data-holo><div class="hz"><img src="../img/art-3-ja.webp" width="1600" height="900" alt="図：アートは内なる欲望の表現に比例する．実像と鏡像，生と死，言語と非言語，肯定と反抗，意識の世界と現実界．" loading="lazy" decoding="async"></div></figure>
+
+
+<h2 id="expressive-art">Expressive Art</h2>
+<p>不変化(記録)と変化(記憶)を考えた時，近代も現代アートもどちらかと言えば不変化である記録を直視しているだろう．</p>
+<p>博物館や美術館を考えてみるとよくわかる．或いは修復作業や復元作業を考えてみるとよくわかる．修復作業が与える「歴史学的な知識累積の期待」は容易に想像できる効果であるものの「作品が朽ちゆく中に肯定的に意味を探求しない」のはなぜだろう．</p>
+<p>本来のアートは「自然」のように変化しているはずなのに，それを「不自然」に人工的に食い止めようとしている．都市化の反証存在としてあるものがアートではなかったのか．当惑させられる．</p>
+<div class="verse"><p>自然は変化する</p><p>変化するものは自然</p><p>ヒトは変化する自然</p></div>
+<p>一刻と変化する自身に意識が向かず，過剰に発達した神経回路に支配された自我を持ち，自らはどこかいつも不変であるという幻想だって生まれている．寸刻先の僕たちはもう同じではないのに．</p>
+<p>ここの意図的なシニフィアンから意識を逸らさないで欲しい．「あなた」と「僕」に伝えている．</p>
+<p>どうして生と死が常に両立しているとは一切考えずにどちらか一方と考えるのだろうか．そのような思考が他人や社会に蔓延する．見えない監視人を作り出す．社会はこれまでそうしてきたし，今も続けている．感受性を持つ僕たちには多義的に解釈する余地があっていいはずだ．</p>
+<p>単調化が進んでいるため「多様性」を言葉に出し始めている．何かすごく変だ．</p>
+<p>言語化された多様性は西洋的な意味であり，おそらく多様性を伴っていない何かだろう．今の単純化社会にとって都合の良いフレームとしての多様性(これを「個性」という言葉で覆い隠している)であり，僕たちが原初に持っていた多様性(つまりは狂気を伴う特異性)ではない．アートはこのような縮退した社会にこそ光と影を優雅に被せる．</p>
+<p>「アート＝表現」と認識すれば，それがデジタルであっても当然アートだろう．物理的に身体で触れられる彫刻や絵画は時間の経過で見た目は一刻と変化するものの，絵画などが都市化の反存在的として生まれたものならば，それがデジタルか否かに関係なく全てアートでなければならない．</p>
+<p>もしあなたが不変な「記録」する意味からアートを捉えてしまうと，彫刻や静止画のように時間と共に朽ちるものこそが重要と思えてくるのかもしれない．「自然」に朽ちることを防ぎ，「不自然」に修復するぐらいに．</p>
+<p>デジタルには朽ちるという時間経過は考えられていないが，コンピューター環境自体の変化や生成されたものを感受するヒトの記憶にまで存在意義を認めるのであれば，デジタルにも時間が生まれる．</p>
+
+<h2 id="fractals">フラクタル</h2>
+<p>僕は物理数学に触れながらサイエンスのほとんどを波動に注ぎ込んだ．研究時に波動で世界が記述できるのではないかという錯覚に何度も襲われた．花の形状，葉の形状，海岸の形状，貝殻の形状，モナリザの形状，人体の形状，銀河団の形状などに自己相似性を見た．それらと自分自身に自己相似性を見た．この周期性は数学表現そのものと考えている．</p>
+<p>古くは<a href="https://ja.wikipedia.org/wiki/セル・オートマトン" target="_blank" rel="noopener">セル・オートマトン</a>や<a href="https://ja.wikipedia.org/wiki/マウリッツ・エッシャー" target="_blank" rel="noopener">エッシャー</a>の絵画或いは<a href="https://ja.wikipedia.org/wiki/ヨハン・パッヘルベル" target="_blank" rel="noopener">パッヘルベル</a>や<a href="https://ja.wikipedia.org/wiki/ヨハン・ゼバスティアン・バッハ" target="_blank" rel="noopener">バッハ</a>のカノン様式の音階に見られる奇妙な回帰機構は，数学の美的センスと言うよりも説明しがたい神秘がある．<a href="https://ja.wikipedia.org/wiki/フラクタル" target="_blank" rel="noopener">フラクタル</a>，<a href="https://ja.wikipedia.org/wiki/マンデルブロ集合" target="_blank" rel="noopener">マンデルブロ</a>，<a href="https://ja.wikipedia.org/wiki/ボロノイ図" target="_blank" rel="noopener">ボロノイ</a>が示す非線形的規則性構造や回帰機構そのものが多次元的に<a href="https://ja.wikipedia.org/wiki/黄金比" target="_blank" rel="noopener">黄金比</a>に載っているという高揚感さえ誘う．</p>
+<p>Expressive artsの中でも<a href="https://ja.wikipedia.org/wiki/ジェネレーティブアート" target="_blank" rel="noopener">ジェネラティブアート</a>はアートとフラクタルを繋ぐアプローチであり，デジタルであるがためにアートの定義や意義の更新が出来る可能性もある．デジタルが朽ちるというテーマも含む．</p>
+<p>こうした規則性構造がジェネラティブアートとして仮に表現出来れば，部分的とは言え自然を視覚的に再現していると言える．この一連の思考所作は<a href="https://ja.wikipedia.org/wiki/シミュレーション仮説" target="_blank" rel="noopener">シミュレーション仮説</a>の実証である．</p>
+<p>これがジェネラティブアートに魅入る理由であり，<a href="https://ja.wikipedia.org/wiki/茂木健一郎" target="_blank" rel="noopener">茂木健一郎</a>先生が言う<a href="https://ja.wikipedia.org/wiki/生き甲斐" target="_blank" rel="noopener">IKIGAI</a>の一つだ．</p>
+
+<h2 id="glsl">GLSL</h2>
+<p>どのようにアートをジェネラティブにしたいか．サイエンスで体験してきたプログラミングは頼れるところなのだ．<a href="https://ja.wikipedia.org/wiki/GLSL" target="_blank" rel="noopener">GLSL</a>を選んだ．ピクセル画面に<a href="https://en.wikipedia.org/wiki/Ray_marching" target="_blank" rel="noopener">レイマーチング</a>でGPUレンダリングする<a href="https://ja.wikipedia.org/wiki/シェーダー" target="_blank" rel="noopener">シェーダ</a>である．マルチフラクタルは非整数ブラウン運動(<a href="https://ja.wikipedia.org/wiki/%E9%9D%9E%E6%95%B4%E6%95%B0%E3%83%96%E3%83%A9%E3%82%A6%E3%83%B3%E9%81%8B%E5%8B%95" target="_blank" rel="noopener">fBm</a>)でレイマーチも出来るし，パーリンノイズを生成して視覚的な自然構造を模倣しやすい．</p>
+<p>プログラミングをminifyしながらフラクタル特性をmaximizeするバランスこそがシュミレーション仮説への着眼点である．オンラインエディターである<a href="https://twigl.app/" target="_blank" rel="noopener">twigl.app</a>の制約geekest(300 es)を使用して，プログラミング300文字以内で生成している．文字数の少なさは重要なのだ．</p>
+
+<h2 id="artworks">作品例</h2>
+<figure class="shader"><canvas data-shader="microscope" aria-label="ライブ: macroscopic microscope"></canvas><figcaption>ライブ</figcaption><button type="button" class="pp" data-toggle hidden aria-pressed="false" data-pause="停止" data-play="再生">停止</button></figure><details class="code" data-code="microscope"><summary><b class="count">…</b> 文字 · コード</summary><pre></pre><button type="button" class="copy" data-label="コードをコピー" data-done="コピーしました" data-fail="コピーできませんでした">コードをコピー</button> <a href="https://x.com/YoheiNishitsuji/status/1880561598982668452" target="_blank" rel="noopener">X</a></details>
+<p class="ext">ほかの作品は <a href="https://www.youtube.com/@YoheiNishitsuji" target="_blank" rel="noopener">YouTube</a>，<a href="https://x.com/YoheiNishitsuji" target="_blank" rel="noopener">X</a>，<a href="https://rarible.com/yoheinishitsuji" target="_blank" rel="noopener">Rarible</a> で．</p>
+
+<h2 id="awards">受賞</h2>
+<ul class="awards">
+  <li><span><a href="https://storage.googleapis.com/studio-design-asset-files/projects/M3aAvL7kWe/s-1x1_02f618a3-865b-4488-88fc-d571a4e823f5.pdf" target="_blank" rel="noopener">6位 (優秀賞)</a> @ART OLYMPIA <span class="yr">(2026)</span> “<em>organic time</em>”</span><img src="../img/aw-organic-time.webp" width="1400" height="981" alt="organic time" loading="lazy" decoding="async"></li>
+  <li><span><a href="https://newartzero.com/wp-content/uploads/2026/03/26_zero_list.pdf" target="_blank" rel="noopener">入選</a> @New Art ZERO <span class="yr">(2026)</span> “<em>creation</em>”</span></li>
+  <li><span><a href="https://www.youtube.com/live/5y9VPCJZhIw?t=21028s" target="_blank" rel="noopener">Code Graphics 準優勝</a> @SESSIONS Code Graphics <span class="yr">(2025)</span> “<em>simulated reality -j-</em>”</span><img src="../img/aw-simulated-j.webp" width="1400" height="787" alt="simulated reality -j-" loading="lazy" decoding="async"></li>
+  <li><span><a href="https://shibuyaawards.com/news/20251021/" target="_blank" rel="noopener">ファイナリスト</a> @SHIBUYA AWARDS <span class="yr">(2025)</span> “<em>everflow</em>”</span></li>
+  <li><span><a href="https://newartzero.com/wp-content/uploads/2025/03/25zero_list.pdf" target="_blank" rel="noopener">入選</a> @New Art ZERO <span class="yr">(2025)</span> “<em>the bubble universe -lunar-</em>”</span></li>
+  <li><span><a href="https://newartzero.com/wp-content/uploads/2025/03/25zero_list.pdf" target="_blank" rel="noopener">入選</a> @New Art ZERO <span class="yr">(2025)</span> “<em>galaxy -銀河の模様-</em>”</span></li>
+  <li><span><a href="https://shibuyaawards.com/news/26813/" target="_blank" rel="noopener">平泉千枝賞</a> @SHIBUYA AWARDS <span class="yr">(2024)</span> “<em>emptiness, your infinity</em>”</span><img src="../img/aw-emptiness.webp" width="1400" height="788" alt="emptiness, your infinity" loading="lazy" decoding="async"></li>
+  <li><span><a href="https://adaa.jp/ja/winners/winners2024.html" target="_blank" rel="noopener">優秀賞</a> @アジアデジタルアート大賞展FUKUOKA <span class="yr">(2024)</span> “<em>galactic soup</em>”</span><img src="../img/aw-galactic-soup.webp" width="1200" height="604" alt="galactic soup" loading="lazy" decoding="async"></li>
+  <li><span><a href="https://www.youtube.com/live/A1-ZTppLfIA?feature=shared&amp;t=16586" target="_blank" rel="noopener">Code Graphics 5位</a> @SESSIONS Code Graphics <span class="yr">(2024)</span> “<em>simulated reality -a-</em>”</span><img src="../img/aw-simulated-a.webp" width="1400" height="788" alt="simulated reality -a-" loading="lazy" decoding="async"></li>
+  <li><span><a href="https://generativeart.or.jp/generative-art-award" target="_blank" rel="noopener">入賞</a> @ジェネラティブアート・アワード <span class="yr">(2024)</span> “<em>泡宇宙 -the bubble universe-</em>”</span></li>
+  <li><span><a href="https://artolympia.jp/result_announcement_2024" target="_blank" rel="noopener">JACK James 審査員特別賞</a> @ART OLYMPIA <span class="yr">(2024)</span> “<em>tiny giants: a microscopic view of the universe</em>”</span><img src="../img/aw-tiny-giants.webp" width="1400" height="700" alt="tiny giants: a microscopic view of the universe" loading="lazy" decoding="async"></li>
+  <li><span>アートオリンピア特別賞 @ART OLYMPIA <span class="yr">(2024)</span> “<em>mother sponge</em>”</span><img src="../img/aw-mother-sponge.webp" width="1400" height="701" alt="mother sponge" loading="lazy" decoding="async"></li>
+  <li><span><a href="https://art-incubation.com/index.php/2024spring_comments/" target="_blank" rel="noopener">入選</a> @ニューヨーク公募展 <span class="yr">(2024)</span> “<em>galactic soup</em>”</span></li>
+  <li><span><a href="https://newartzero.com/2024/03/14/2024zerowinner/" target="_blank" rel="noopener">入選</a> @New Art ZERO <span class="yr">(2024)</span> “<em>the fractal space</em>”</span></li>
+  <li><span><a href="https://newartzero.com/2024/03/14/2024zerowinner/" target="_blank" rel="noopener">入選</a> @New Art ZERO <span class="yr">(2024)</span> “<em>the universe in the fungus</em>”</span></li>
+  <li><span><a href="https://call-me.my.canva.site/undo" target="_blank" rel="noopener">入賞</a> @Un Do <span class="yr">(2024)</span> “<em>macroscopic microscope</em>”</span></li>
+  <li><span><a href="https://newartzero.com/2023/03/16/2023zerowinner/" target="_blank" rel="noopener">入選</a> @New Art ZERO <span class="yr">(2023)</span> “<em>ocean to life</em>”</span></li>
+  <li><span><a href="https://newartzero.com/2023/03/16/2023zerowinner/" target="_blank" rel="noopener">入選</a> @New Art ZERO <span class="yr">(2023)</span> “<em>metamorphose</em>”</span></li>
+  <li><span><a href="https://adaa.jp/ja/winners/winners2022.html" target="_blank" rel="noopener">大賞</a> @アジアデジタルアート大賞展FUKUOKA <span class="yr">(2022)</span> “<em>upwelling mantra</em>”</span><img src="../img/aw-upwelling-mantra.webp" width="1400" height="700" alt="upwelling mantra" loading="lazy" decoding="async"></li>
+</ul>
+</article>
+
+  </article>
+</div>
+<nav class="next-essay" aria-label="次へ"><a class="glow" href="../science/jpn"><span class="mono">次へ →</span><b>サイエンス</b><small>サイエンスは現実界の影でしかないのか？</small></a>
+<p class="also"><a href="../philosophy/jpn">価値は虚にして無限か？</a><a href="../abhidharma/jpn">ミクロとマクロは同じものか？</a><a href="../jpn#works">動いているマルチバースへ →</a></p></nav>
+</main>
+<footer class="foot">
+  <div class="foot-in">
+    <p class="sig">Yohei Nishitsuji <span lang="ja">西辻陽平</span></p>
+    <nav aria-label="Social"><a href="https://x.com/YoheiNishitsuji" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h5.2l4.3 6 5-6H20l-6.3 7.5L21 21h-5.2l-4.7-6.5L5.6 21H3.1l6.8-8z"/></svg><span>X</span></a><a href="https://www.instagram.com/yoheinishitsuji/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3zm5 3.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM17.3 5.4a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z"/></svg><span>Instagram</span></a><a href="https://www.youtube.com/@YoheiNishitsuji" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5C3 5 4 4 5.5 4h13C20 4 21 5 21 6.5v11c0 1.5-1 2.5-2.5 2.5h-13C4 20 3 19 3 17.5zM10 8.5v7l6-3.5z"/></svg><span>YouTube</span></a><a href="https://www.threads.net/@yoheinishitsuji" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 6.7 17.4l-1.4-1.5A8 8 0 1 1 20 12c0 2-1 3.3-2.3 3.3-1 0-1.7-.7-1.7-2V8h-2v.9A4.6 4.6 0 0 0 12 7.5a4.5 4.5 0 1 0 3.2 7.7c.6 1 1.6 1.6 2.8 1.6 2.4 0 4-2.1 4-4.8A10 10 0 0 0 12 2zm0 12.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg><span>Threads</span></a><a href="https://www.facebook.com/yohei.nishitsuji" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 22v-8h2.7l.4-3.2h-3.1V8.8c0-.9.3-1.6 1.6-1.6h1.7V4.4a22 22 0 0 0-2.5-.1c-2.5 0-4.2 1.5-4.2 4.3v2.3H7.4V14h2.7v8z"/></svg><span>Facebook</span></a></nav>
+    <div class="foot-row">
+      <button type="button" class="btn ghost" data-motion data-off="動きを止める" data-on="動きを再生" aria-pressed="false"><span>動きを止める</span></button>
+      <a class="btn ghost" href="https://twitter.com/intent/tweet?url=https://yoheinishitsuji.com/art/jpn&amp;text=数学アート・GLSLシェーダー｜西辻陽平%20Yohei%20Nishitsuji%20%40YoheiNishitsuji" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h5.2l4.3 6 5-6H20l-6.3 7.5L21 21h-5.2l-4.7-6.5L5.6 21H3.1l6.8-8z"/></svg><span>このページをXで共有</span></a>
+      <span class="mono small">© yoheinishitsuji.com</span>
+    </div>
+  </div>
+</footer>
+
+<dialog class="search" aria-label="サイト内を検索">
+<form method="dialog"><span class="mono">⌘K</span><input type="search" id="q" placeholder="検索…" aria-label="サイト内を検索" autocomplete="off"><button class="icon-btn" value="close" aria-label="検索を閉じる">esc</button></form>
+<ol aria-live="polite"></ol>
+</dialog>
+<dialog class="video" aria-label="Video"><form method="dialog"><button class="icon-btn" aria-label="検索を閉じる">✕</button></form><div class="frame"></div></dialog>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="threshold"><feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 255 -140"/></filter></defs></svg>
+<script src="../js/shader.js" defer></script>
+<script src="../js/stage.js" defer></script>
+<script src="../js/site.js" defer></script>
+<script src="../js/next.js" defer></script>
+</body>
+</html>
