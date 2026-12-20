@@ -1185,3 +1185,9 @@ html, body { overflow-x: clip; }
 .mcard.pic:hover img { filter: none; }
 @media (max-width: 980px) { .mcards { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 760px) { .mcards { grid-template-columns: 1fr; } .mcard { min-height: 0; } .press { padding-top: 9vh; } }
+
+.mcard.headline .sub { display: block; margin-top: .25em; font-size: .5em; line-height: 1.25; letter-spacing: -.02em; color: #cfe9f2; font-weight: 500; }
+.mcard.play { align-content: start; }
+.mcard.play .mlink { display: grid; gap: 6px; color: inherit; text-decoration: none; }
+.mcard.play .mlink:hover b { color: #fff; text-decoration: underline; text-decoration-color: rgba(127, 227, 255, .5); }
+.mcard .spot { display: block; width: 100%; height: 152px; border: 0; border-radius: 12px; margin-top: 10px; background: #111; }
