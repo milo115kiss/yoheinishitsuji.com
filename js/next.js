@@ -1,6 +1,6 @@
 /* Behaviour for the new design (loaded after shader.js, stage.js and site.js).
    site.js still does the old site's effects: particle titles, trail, portrait hue,
-   page peel, glitch, "I am you", Fibonacci, the universe, search. */
+   page peel, glitch, "I am you", the never-fading waves, the universe, search. */
 (() => {
   const root = document.documentElement;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -709,43 +709,117 @@
     document.addEventListener('visibilitychange', () => { run = !document.hidden && cv.classList.contains('on'); if (run && !raf) raf = requestAnimationFrame(frame); });
   })();
 
-  /* ---------- phyllotaxis: points placed one by one, each turned by the same angle.
-     Move across it to change the angle; only at the golden angle (137.508°) do they pack
-     with no gaps, the way a sunflower does. ---------- */
-  document.querySelectorAll('[data-phyllo]').forEach(fig => {
-    const cv = fig.querySelector('canvas'), ctx = cv.getContext('2d');
-    const out = fig.querySelector('[data-ph-angle]'), st = fig.querySelector('[data-ph-state]');
-    const GOLD = 137.50776, N = 900;
-    let ang = GOLD, want = GOLD, raf = 0, t0 = performance.now(), visible = false, touched = false;
-    const size = () => { const d = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth; cv.width = w * d; cv.height = w * 0.62 * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
-    const draw = now => {
-      const w = cv.clientWidth, h = w * 0.62;
-      if (!touched && !reduce) want = GOLD + Math.sin((now - t0) / 2600) * 1.6;
-      ang += (want - ang) * 0.12;
-      ctx.clearRect(0, 0, w, h);
-      const off = Math.abs(ang - GOLD), lock = Math.max(0, 1 - off / 0.25);
-      const R = h * 0.46, step = ang * Math.PI / 180;
-      for (let i = 1; i <= N; i++) {
-        const r = R * Math.sqrt(i / N), a = i * step;
-        const x = w / 2 + r * Math.cos(a), y = h / 2 + r * Math.sin(a);
-        const hue = 190 + (i / N) * 60 - lock * 150;
-        ctx.fillStyle = `hsla(${hue},${70 + lock * 20}%,${55 + lock * 15}%,${0.35 + 0.6 * (1 - i / N) * 0.5 + lock * 0.3})`;
-        const s = 1 + 1.8 * (1 - i / N) + lock;
-        ctx.fillRect(x - s / 2, y - s / 2, s, s);
+  /* ---------- the fusion programme's thumbnail: when it scrolls into view, a plasma front
+     sweeps across it from left to right, like a confined current lighting up, and leaves
+     the picture behind it. A faint filament crosses again on hover. The video itself still
+     loads only when it is played. ---------- */
+  document.querySelectorAll('.vthumb').forEach(b => {
+    const cv = b.querySelector('canvas.plasma'); if (!cv) return;
+    if (reduce) { cv.remove(); b.classList.add('lit'); return; }
+    const ctx = cv.getContext('2d');
+    let W = 0, H = 0, raf = 0, start = 0, mode = 0, dur = 1;   // mode 1: the first sweep, 2: a faint pass on hover
+    const size = () => { const d = Math.min(devicePixelRatio || 1, 2); W = b.clientWidth; H = b.clientHeight; cv.width = Math.round(W * d); cv.height = Math.round(H * d); ctx.setTransform(d, 0, 0, d, 0, 0); };
+    const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    const run = (m, ms) => { mode = m; dur = ms; start = performance.now(); size(); if (!raf) raf = requestAnimationFrame(frame); };
+    const frame = now => {
+      raf = 0;
+      const k = Math.min(1, (now - start) / dur), e = ease(k), fx = -0.12 * W + e * 1.3 * W, t = now / 1000;
+      ctx.clearRect(0, 0, W, H);
+      if (mode === 1) {
+        // ahead of the front: still dark, crossed by faint field lines
+        ctx.fillStyle = 'rgba(2, 5, 11, .9)'; ctx.fillRect(Math.max(0, fx), 0, W, H);
+        ctx.strokeStyle = 'rgba(66, 192, 226, .16)'; ctx.lineWidth = 1;
+        for (let j = 1; j < 9; j++) {
+          const y0 = H * j / 9; ctx.beginPath();
+          for (let x = Math.max(0, fx); x <= W; x += 8) ctx.lineTo(x, y0 + Math.sin(x * .03 + j + t * 2) * 3);
+          ctx.stroke();
+        }
       }
-      out.textContent = ang.toFixed(3) + '°';
-      st.textContent = lock > 0.5 ? (ja ? '黄金角' : 'golden angle') : (ja ? `黄金角まで ${off.toFixed(2)}°` : `${off.toFixed(2)}° from golden`);
-      fig.classList.toggle('lock', lock > 0.5);
-      if (visible && !reduce) raf = requestAnimationFrame(draw); else raf = 0;
+      // the front itself: many thin filaments, brighter at the core, added light on light
+      ctx.globalCompositeOperation = 'lighter';
+      const strength = mode === 1 ? 1 : .45, wide = mode === 1 ? 26 : 14;
+      for (let i = 0; i < (mode === 1 ? 70 : 34); i++) {
+        const ph = i * 1.7, x0 = fx + Math.sin(ph + t * 3) * wide * .6;
+        ctx.beginPath();
+        for (let y = 0; y <= H; y += 6) ctx.lineTo(x0 + Math.sin(y * .045 + ph + t * 7) * wide * .5 + Math.sin(y * .13 + ph * 2 - t * 11) * 3, y);
+        const a = (.05 + .06 * Math.random()) * strength;
+        ctx.strokeStyle = i % 9 === 0 ? `rgba(255, 196, 120, ${a * 1.6})` : `rgba(120, 220, 255, ${a})`;
+        ctx.lineWidth = i % 5 === 0 ? 2 : 1; ctx.stroke();
+      }
+      const g = ctx.createLinearGradient(fx - wide * 2, 0, fx + wide * 2, 0);
+      g.addColorStop(0, 'rgba(66,192,226,0)'); g.addColorStop(.5, `rgba(200,240,255,${.35 * strength})`); g.addColorStop(1, 'rgba(66,192,226,0)');
+      ctx.fillStyle = g; ctx.fillRect(fx - wide * 2, 0, wide * 4, H);
+      ctx.globalCompositeOperation = 'source-over';
+      if (mode === 1 && e > .45) b.classList.add('lit');
+      if (k < 1) raf = requestAnimationFrame(frame); else { ctx.clearRect(0, 0, W, H); mode = 0; }
+    };
+    b.classList.add('arm'); size(); ctx.fillStyle = 'rgba(2, 5, 11, .9)'; ctx.fillRect(0, 0, W, H);   // dark until the front reaches it
+    const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); run(1, 1900); } }, { threshold: .45 });
+    io.observe(b);
+    b.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse' && b.classList.contains('lit') && !mode) run(2, 1100); });
+  });
+
+  /* ---------- waves that never fade (the text just before: in the quantum vacuum nothing
+     attenuates, so a wave would exist forever and past, present and future overlap).
+     A field of points; every touch starts a circular wave whose height never weakens.
+     Old waves are never removed (beyond a cap the oldest one folds into the newest), so the
+     field keeps the interference of everything that has happened in it. ---------- */
+  document.querySelectorAll('[data-wave]').forEach(fig => {
+    const cv = fig.querySelector('canvas'), ctx = cv.getContext('2d');
+    const nOut = fig.querySelector('[data-wv-n]');
+    const CAP = 14, K = 0.065, OMEGA = 3.6, C = OMEGA / K;   // wave number per px, rad/s, so speed C px/s
+    let W = 0, H = 0, d = 1, pts = null, raf = 0, visible = false, auto = true, total = 0, t0 = performance.now();
+    const S = [];   // sources: { x, y, t (born, s), ph }
+    const size = () => {
+      d = Math.min(devicePixelRatio || 1, 2); W = cv.clientWidth; H = Math.round(W * 0.62);
+      cv.width = Math.round(W * d); cv.height = Math.round(H * d); ctx.setTransform(d, 0, 0, d, 0, 0);
+      const gap = W < 520 ? 5 : 7, cols = Math.floor(W / gap), rows = Math.floor(H / gap);
+      pts = []; for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) pts.push((i + .5) * (W / (cols + 1)), (j + .5) * (H / (rows + 1)));
+      pts = Float32Array.from(pts);
+    };
+    const now = () => (performance.now() - t0) / 1000;
+    const add = (x, y) => {
+      total++;
+      if (S.length >= CAP) S.shift();   // the field already holds it in its pattern; keep the cost bounded
+      S.push({ x, y, t: now(), ph: Math.random() * 6.283 });
+      nOut.textContent = ja ? `波 ${total}` : `${total} wave${total === 1 ? '' : 's'}`;
+      kick();
+    };
+    const draw = () => {
+      raf = 0;
+      const t = reduce ? 6 : now();
+      ctx.clearRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'lighter';
+      const n = S.length, amp = n ? 1 / Math.sqrt(n) : 0;
+      for (let p = 0; p < pts.length; p += 2) {
+        const x = pts[p], y = pts[p + 1];
+        let h = 0, front = 0;
+        for (let s = 0; s < n; s++) {
+          const q = S[s], dx = x - q.x, dy = y - q.y, r = Math.sqrt(dx * dx + dy * dy), age = t - q.t, reach = age * C - r;
+          if (reach < 0) continue;
+          const e = reach < 40 ? reach / 40 : 1;               // the wave front arrives softly, then stays at full height
+          h += e * Math.sin(K * r - OMEGA * age + q.ph);
+          if (reach < 14) front += 1 - reach / 14;
+        }
+        h *= amp;                                               // -1..1 roughly
+        const lift = h * 3.6, a = 0.16 + 0.7 * Math.max(0, h) + 0.4 * Math.min(1, front);
+        const sz = 1 + 1.3 * Math.max(0, h);
+        // crests glow cyan to white; where many waves add up the point turns warm
+        ctx.fillStyle = h > 0.82 ? `rgba(255,214,150,${Math.min(1, a).toFixed(3)})` : `rgba(${130 + 110 * Math.max(0, h) | 0},${210 + 40 * Math.max(0, h) | 0},255,${Math.min(1, a).toFixed(3)})`;
+        ctx.fillRect(x - sz / 2, y - lift - sz / 2, sz, sz);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      if (visible && !reduce) raf = requestAnimationFrame(draw);
     };
     const kick = () => { if (!raf) raf = requestAnimationFrame(draw); };
-    const setFrom = x => { const r = cv.getBoundingClientRect(); want = 130 + ((x - r.left) / r.width) * 15; touched = true; kick(); };
-    cv.addEventListener('pointermove', e => setFrom(e.clientX));
-    cv.addEventListener('pointerdown', e => setFrom(e.clientX));
-    cv.addEventListener('pointerleave', () => { touched = false; want = GOLD; kick(); });
-    new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) kick(); }).observe(cv);
-    addEventListener('resize', () => { size(); kick(); });
-    size(); requestAnimationFrame(draw);
+    cv.addEventListener('pointerdown', e => { const r = cv.getBoundingClientRect(); auto = false; add(e.clientX - r.left, e.clientY - r.top); });
+    // until someone touches it, a few waves start on their own
+    const seed = () => { if (!auto || !visible || S.length >= 5) return; add(W * (0.2 + 0.6 * Math.random()), H * (0.25 + 0.5 * Math.random())); };
+    setInterval(seed, 2600);
+    new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) { if (!S.length) seed(); kick(); } }).observe(cv);
+    let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { size(); kick(); }, 150); });
+    size();
+    if (reduce) { add(W * .3, H * .4); add(W * .68, H * .58); add(W * .5, H * .25); S.forEach(q => (q.t = 0)); draw(); }
   });
 
   /* ---------- the phone menu: the three lines open a portal. A circle grows out of the

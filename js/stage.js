@@ -7,7 +7,7 @@
    Stage.veil(v)       0 = shown, 1 = gone (and not rendering, so it costs nothing)
 
    Resolution: always 16:9. The drawing buffer is the screen's CSS width x the pixel
-   ratio, up to 1920x1080 on a computer and 1280x720 on a phone. It is lowered only
+   ratio (up to 3), within 1920x1080 on a computer and 1280x720 on a phone. It is lowered only
    when measured frames are slower than ~28 fps on average, never below 0.75 of that.
    With reduced motion, Save-Data, or no WebGL2, nothing runs. */
 (() => {
@@ -30,7 +30,7 @@
       if (was && !hidden && api.kick) api.kick();
     } };
   window.Stage = api;
-  const gl = (!reduce && !saveData && canvas && wrap) ? canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }) : null;
+  const gl = (!reduce && !saveData && canvas && wrap) ? canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' }) : null;
   if (!gl) { root.classList.add('stage-off'); return; }
 
   const VERT = '#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0,1);}';
@@ -44,15 +44,23 @@
     if (progs[key] !== undefined) return progs[key];
     const w = W[key]; if (!w) return (progs[key] = null);
     const p = gl.createProgram();
-    gl.attachShader(p, vs); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, wrap(w.code)));
+    // the background projection fades out toward its edges and is a touch less saturated. That used
+    // to be a CSS mask, filter and transform on the canvas's box, and browsers (Safari above all)
+    // composite such a box at a lower resolution, which made the faint projection look coarse.
+    // It is now done here, in the same pass, so the canvas is shown pixel for pixel.
+    const src = wrap(w.code).replace('out vec4 outColor;', 'uniform vec2 zzVg;\nout vec4 outColor;')
+      .replace('outColor=vec4(o.rgb,1);', 'vec3 zzC=clamp(o.rgb,0.,1.);float zzK=1.;'
+        + 'if(zzVg.x>.5){vec2 zzQ=gl_FragCoord.xy/r*2.-1.;zzK=1.-smoothstep(.6,1.,length(zzQ));zzC=mix(vec3(dot(zzC,vec3(.299,.587,.114))),zzC,zzVg.y);}'
+        + 'outColor=vec4(zzC*zzK,zzK);');
+    gl.attachShader(p, vs); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, src));
     gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.warn('stage: could not compile', key); return (progs[key] = null); }
-    return (progs[key] = { p, r: gl.getUniformLocation(p, 'r'), t: gl.getUniformLocation(p, 't'), clock: 0 });
+    return (progs[key] = { p, r: gl.getUniformLocation(p, 'r'), t: gl.getUniformLocation(p, 't'), vg: gl.getUniformLocation(p, 'zzVg'), clock: 0 });
   }
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
   const coarse = matchMedia('(pointer: coarse)').matches;
-  const DPR = () => Math.min(window.devicePixelRatio || 1, 2);
+  const DPR = () => Math.min(window.devicePixelRatio || 1, 3);
   const BASE = coarse ? 1280 : 1920;
   const FLOOR = 0.75, SLOW = 36, FAST = 20;   // ms per frame
   let scale = 1, cur = null, raf = 0, last = 0, acc = 0, n = 0, visible = !document.hidden;
@@ -68,14 +76,19 @@
     const bw = box.clientWidth, bh = box.clientHeight || bw * 9 / 16, cover = box.classList.contains('cover');
     let w = bw, h = bw / ar;
     if (cover ? h < bh : h > bh) { h = bh; w = bh * ar; }   // a background projection fills its box, a screen fits in it
+    w = Math.round(w); h = Math.round(h);   // whole pixels, so the picture is never resampled by half a pixel
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
-    canvas.style.left = (bw - w) / 2 + 'px'; canvas.style.top = (bh - h) / 2 + 'px';
+    // the background projection's box can sit at a fractional position (92vw, 4vw...): shift the
+    // canvas so its own edge lands on a whole device pixel
+    let fx = 0, fy = 0;
+    if (box.classList.contains('bg')) { const br = box.getBoundingClientRect(), d = DPR(); fx = Math.round(br.left * d) / d - br.left; fy = Math.round(br.top * d) / d - br.top; }
+    canvas.style.left = (Math.round((bw - w) / 2) + fx) + 'px'; canvas.style.top = (Math.round((bh - h) / 2) + fy) + 'px';
   }
   function size() {
     place();
     const ar = ratio(api.key), css = canvas.clientWidth || 960;
     // same pixel budget as 1920x1080. The background projection used to run at a reduced size,
-    // which looked coarse; it now gets the screen's full resolution (CSS size x DPR, DPR capped at 2)
+    // which looked coarse; it now gets the screen's full resolution (CSS size x DPR, DPR up to 3, within the budget)
     // like the other screens, and the frame-rate guard below still steps it down on a weak GPU
     const maxW = Math.sqrt(BASE * BASE * 9 / 16 * ar);
     const Wd = Math.max(160, Math.round(Math.min(maxW, css * DPR()) * scale)), Hd = Math.round(Wd / ar);
@@ -112,6 +125,8 @@
     size();
     gl.useProgram(cur.p);
     gl.uniform2f(cur.r, canvas.width, canvas.height); gl.uniform1f(cur.t, cur.clock);
+    const bgp = canvas.parentElement && canvas.parentElement.classList.contains('bg');
+    if (cur.vg) gl.uniform2f(cur.vg, bgp ? 1 : 0, bgp ? 0.9 : 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (pending) { const k = pending; pending = null; swap(k); raf = requestAnimationFrame(frame); return; }
     if (actx && (ambN++ % 8 === 0)) actx.drawImage(canvas, 0, 0, 48, 27);
