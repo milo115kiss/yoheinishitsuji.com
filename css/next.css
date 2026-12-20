@@ -1270,3 +1270,18 @@ h1, h2, .hook, .who .big { text-wrap: balance; }
   .go { padding: 13px 16px; } .go .mono { font-size: 14px; color: #e8e8e8; } .go .arrow { grid-row: 1; font-size: 20px; }
   .hi li:nth-child(n+3) { display: list-item; }
 }
+
+/* gold essay link 2026-12-20 */
+/* "Read the essay": a thin gold ring sweeps around the frame on hover, focus or tap */
+@property --ga { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.go { transition: border-color .35s, background .35s, box-shadow .45s; }
+.go::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none; opacity: 0; transition: opacity .45s ease;
+  background: conic-gradient(from var(--ga), #7a5a22, #f6dd9a, #c99d45, #fff3cf, #a9802f, #7a5a22);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.go:hover, .go:focus-visible, .go:active { border-color: transparent; background: rgba(214, 172, 92, .06); box-shadow: 0 0 26px -8px rgba(232, 192, 112, .5); }
+.go:hover::after, .go:focus-visible::after, .go:active::after { opacity: 1; animation: go-gold 1.8s cubic-bezier(.2, .7, .2, 1) both; }
+.go:hover .arrow, .go:focus-visible .arrow, .go:active .arrow { color: #ecc978; }
+.go .mono { transition: color .35s; }
+.go:hover .mono, .go:focus-visible .mono, .go:active .mono { color: #f3e2b4; }
+@keyframes go-gold { from { --ga: -120deg; } to { --ga: 240deg; } }
+@media (prefers-reduced-motion: reduce) { .go, .go::after, .go .mono { transition: none; } .go:hover::after, .go:focus-visible::after, .go:active::after { animation: none; } }
