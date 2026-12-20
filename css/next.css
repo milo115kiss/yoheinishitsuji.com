@@ -1100,3 +1100,19 @@ html, body { overflow-x: clip; }
 .vthumb .play, .vthumb .mono { z-index: 2; }
 .vthumb .play { transition: opacity .6s ease .2s, transform .8s var(--ease) .2s; }
 .vthumb.arm:not(.lit) .play { opacity: 0; transform: scale(.7); }
+
+/* ---------- round 25: the closing words invite a touch ---------- */
+.iamyou-still { cursor: crosshair; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+.iamyou-still .iay-dust { overflow: visible; }
+.iay-hint { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); margin: 0; font-size: 11px; letter-spacing: .3em; color: var(--cyan);
+  opacity: .0; animation: iay-hint 3.2s ease-in-out 1.5s infinite; pointer-events: none; }
+@keyframes iay-hint { 0%, 100% { opacity: .15; } 50% { opacity: .7; } }
+.iamyou-still.touched .iay-hint { animation: none; opacity: 0; transition: opacity 1.2s ease; }
+@media (prefers-reduced-motion: reduce) { .iay-hint { display: none; } }
+
+/* "& an alien" ⇄ "I am you" now flies apart into grains (next.js) */
+.alias { position: relative; }
+.alias .alias-fx { position: absolute; pointer-events: none; z-index: 2; }
+.alias .morph, .alias .morph.melting { filter: none; }
+.alias .morph > span:first-child { transition: opacity .25s ease; }
+.alias .morph.gone > span:first-child { opacity: 0; }

@@ -218,49 +218,90 @@
     addEventListener('resize', fadePhoto); fadePhoto();
   }
 
-  /* ---------- the closing "I am you": the words stay, and grains drawn from the letters drift
-     around them: each grain has a home on the glyphs, wanders on a slow current, is pushed
-     by the pointer and comes back; now and then a few lift off upward like breath ---------- */
+  /* ---------- the closing "I am you": the words stay, and two kinds of grain live around them.
+     Grains drawn from the letters keep a home on the glyphs, wander, and now and then lift off
+     like breath. A swarm of free grains circles the words on a slow vortex. A finger or the
+     pointer pulls the swarm into a whirl around it and pushes the letter grains aside; a tap
+     sends a shock ring through both. While nobody touches it, an unseen hand drifts across the
+     words now and then, so the grains visibly answer, and a small "touch" hint breathes below. ---------- */
   const iayDust = document.querySelector('[data-iay]');
   if (iayDust && !reduce) {
     const cv = iayDust.querySelector('canvas'), cx = cv.getContext('2d'), txt = iayDust.querySelector('.iay-text');
-    let P = [], W = 0, H = 0, raf = 0, seen = false, px = -1e4, py = -1e4, t0 = performance.now();
+    const hint = document.createElement('p'); hint.className = 'iay-hint mono'; hint.setAttribute('aria-hidden', 'true'); hint.textContent = ja ? '触れてみて' : 'touch it';
+    iayDust.append(hint);
+    let P = [], F = [], W = 0, H = 0, raf = 0, seen = false, px = -1e4, py = -1e4, touched = false, lastIn = 0, shocks = [], t0 = performance.now(), cxm = 0, cym = 0;
+    const phone = innerWidth < 761;
     const fit = () => {
       const d = Math.min(2, devicePixelRatio || 1), r = iayDust.getBoundingClientRect(); W = r.width; H = r.height;
       cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0);
-      // sample the letters: draw the words off screen in the same font and keep lit pixels
       const tr = txt.getBoundingClientRect(), cs = getComputedStyle(txt);
+      cxm = tr.left - r.left + tr.width / 2; cym = tr.top - r.top + tr.height / 2;
       const off = document.createElement('canvas'); off.width = Math.ceil(W); off.height = Math.ceil(H);
       const o = off.getContext('2d'); o.fillStyle = '#fff'; o.textBaseline = 'middle'; o.textAlign = 'center';
-      o.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; o.fillText(txt.textContent, tr.left - r.left + tr.width / 2, tr.top - r.top + tr.height / 2);
+      o.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; o.fillText(txt.textContent, cxm, cym);
       const data = o.getImageData(0, 0, off.width, off.height).data, homes = [], step = Math.max(2, Math.round(parseFloat(cs.fontSize) / 34));
       for (let y = 0; y < off.height; y += step) for (let x = 0; x < off.width; x += step) if (data[(y * off.width + x) * 4 + 3] > 128) homes.push([x, y]);
-      const n = Math.min(innerWidth < 761 ? 700 : 1400, homes.length);
+      const n = Math.min(phone ? 800 : 1500, homes.length);
       P = Array.from({ length: n }, () => { const h = homes[(Math.random() * homes.length) | 0];
         return { hx: h[0], hy: h[1], x: h[0] + (Math.random() - .5) * W * .6, y: h[1] + (Math.random() - .5) * H, vx: 0, vy: 0, s: Math.random() < .2 ? 1.8 : 1.2, a: .35 + Math.random() * .5, ph: Math.random() * 6.28, lift: 0 }; });
+      // the free swarm: rings around the words, wider than they are tall
+      const m = phone ? 420 : 900, rx = Math.max(tr.width * .62, W * .3), ry = Math.max(tr.height * 1.3, H * .36);
+      F = Array.from({ length: m }, () => { const ang = Math.random() * 6.283, k = .55 + Math.random() * .75;
+        return { ang, k, rx, ry, w: (.05 + Math.random() * .16) * (Math.random() < .5 ? 1 : -1) * (1 / k), x: cxm + Math.cos(ang) * rx * k, y: cym + Math.sin(ang) * ry * k, vx: 0, vy: 0,
+          s: Math.random() < .1 ? 2 : Math.random() < .5 ? 1.3 : .9, a: .18 + Math.random() * .5, ph: Math.random() * 6.28, warm: Math.random() < .08 }; });
     };
     const tick = now => {
-      raf = 0; const t = (now - t0) / 1000; cx.clearRect(0, 0, W, H);
-      const r = iayDust.getBoundingClientRect(), mx = px - r.left, my = py - r.top;
+      raf = 0; const t = (now - t0) / 1000, dt = 1 / 60; cx.clearRect(0, 0, W, H);
+      const r = iayDust.getBoundingClientRect();
+      let mx = px - r.left, my = py - r.top, real = px > -1e3;
+      // nobody here: an unseen hand drifts over the words every few seconds
+      if (!real && now - lastIn > 2500) {
+        const g = (t % 9) / 9;
+        if (g < .5) { const u = g / .5; mx = cxm + Math.sin(u * Math.PI * 2 - Math.PI / 2) * W * .34; my = cym + Math.sin(u * Math.PI * 4) * H * .14; }
+      }
+      const live = mx > -1e3;
+      shocks = shocks.filter(k => now - k.t < 1400);
+      cx.globalCompositeOperation = 'lighter';
+      for (const q of F) {
+        q.ang += q.w * dt;
+        let tx = cxm + Math.cos(q.ang) * q.rx * q.k + Math.sin(t * .5 + q.ph) * 10, ty = cym + Math.sin(q.ang) * q.ry * q.k + Math.cos(t * .4 + q.ph) * 8;
+        if (live) {   // a whirl around the hand
+          const dx = q.x - mx, dy = q.y - my, d2 = dx * dx + dy * dy;
+          if (d2 < 26000) { const f = 1 - d2 / 26000, l = Math.sqrt(d2) + 1; q.vx += (-dy / l * 2.2 - dx / l * .55) * f; q.vy += (dx / l * 2.2 - dy / l * .55) * f; }
+        }
+        for (const k of shocks) { const rr = (now - k.t) * .45, dx = q.x - k.x, dy = q.y - k.y, l = Math.hypot(dx, dy) + 1; if (Math.abs(l - rr) < 30) { q.vx += dx / l * 3; q.vy += dy / l * 3; } }
+        q.vx += (tx - q.x) * .006; q.vy += (ty - q.y) * .006; q.vx *= .93; q.vy *= .93; q.x += q.vx; q.y += q.vy;
+        const sp = Math.min(1, Math.hypot(q.vx, q.vy) / 4), tw = .55 + .45 * Math.sin(t * 1.7 + q.ph * 5);
+        cx.fillStyle = q.warm ? `rgba(255, 205, 150, ${(q.a * tw + sp * .4).toFixed(3)})` : `rgba(140, 215, 255, ${(q.a * tw + sp * .45).toFixed(3)})`;
+        cx.fillRect(q.x, q.y, q.s + sp, q.s + sp);
+      }
       for (const q of P) {
         if (!q.lift && Math.random() < .0015) q.lift = 1;
-        // a slow current around the home, plus a breath that lifts some grains away
         const wx = Math.sin(t * .7 + q.ph + q.hy * .02) * 3, wy = Math.cos(t * .6 + q.ph + q.hx * .015) * 3;
         let tx = q.hx + wx, ty = q.hy + wy;
         if (q.lift) { q.lift += .012; if (q.lift >= Math.PI) q.lift = 0; else { ty -= Math.sin(q.lift) * 60; tx += Math.sin(q.lift) * Math.sin(q.ph + q.lift * 2) * 14; } }
         q.vx += (tx - q.x) * .012; q.vy += (ty - q.y) * .012;
-        const dx = q.x - mx, dy = q.y - my, d2 = dx * dx + dy * dy;
-        if (d2 < 9000) { const f = (1 - d2 / 9000) * 1.4 / Math.sqrt(d2 + 1); q.vx += dx * f; q.vy += dy * f; }
+        if (live) { const dx = q.x - mx, dy = q.y - my, d2 = dx * dx + dy * dy, R = real ? 12000 : 7000;
+          if (d2 < R) { const f = (1 - d2 / R) * (real ? 2 : 1.1) / Math.sqrt(d2 + 1); q.vx += dx * f; q.vy += dy * f; } }
+        for (const k of shocks) { const rr = (now - k.t) * .45, dx = q.x - k.x, dy = q.y - k.y, l = Math.hypot(dx, dy) + 1; if (Math.abs(l - rr) < 24) { q.vx += dx / l * 4; q.vy += dy / l * 4; } }
         q.vx *= .9; q.vy *= .9; q.x += q.vx; q.y += q.vy;
         const tw = .6 + .4 * Math.sin(t * 2 + q.ph * 3);
         cx.fillStyle = `rgba(170, 230, 255, ${(q.a * tw * (1 - .75 * Math.sin(Math.min(q.lift, Math.PI)))).toFixed(3)})`; cx.fillRect(q.x, q.y, q.s, q.s);
       }
+      // the shock rings themselves, faint
+      for (const k of shocks) { const age = now - k.t, rr = age * .45; cx.strokeStyle = `rgba(150, 220, 255, ${(.35 * (1 - age / 1400)).toFixed(3)})`; cx.lineWidth = 1; cx.beginPath(); cx.arc(k.x, k.y, rr, 0, 6.283); cx.stroke(); }
+      cx.globalCompositeOperation = 'source-over';
       if (seen) raf = requestAnimationFrame(tick);
     };
     const start = () => { if (!P.length) fit(); if (!raf) raf = requestAnimationFrame(tick); };
     new IntersectionObserver(es => { seen = es[0].isIntersecting; if (seen) (document.fonts ? document.fonts.ready : Promise.resolve()).then(start); }).observe(iayDust);
-    iayDust.addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; });
-    iayDust.addEventListener('pointerleave', () => { px = py = -1e4; });
+    const first = () => { if (!touched) { touched = true; iayDust.classList.add('touched'); } };
+    iayDust.addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; lastIn = performance.now(); if (e.pointerType === 'mouse') first(); });
+    iayDust.addEventListener('pointerdown', e => { px = e.clientX; py = e.clientY; lastIn = performance.now(); first();
+      const r = iayDust.getBoundingClientRect(); shocks.push({ x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() }); });
+    const out = () => { px = py = -1e4; lastIn = performance.now(); };
+    iayDust.addEventListener('pointerleave', out); iayDust.addEventListener('pointercancel', out);
+    iayDust.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') out(); });
     let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (P.length) fit(); }, 200); });
   }
 
@@ -623,23 +664,66 @@
         { translate: '.03em -.02em', textShadow: '-.04em 0 rgba(255,60,90,.7), .05em 0 rgba(60,220,255,.7)' }, { translate: '0 0', textShadow: 'none' }],
         { duration: 360, easing: 'steps(4)' });
     }));
-    // "& an alien" ⇄ "I am you"
+    // "& an alien" ⇄ "I am you": the words come apart into grains, the grains fly along curved
+    // paths (left to right, like a wave passing) and settle into the other words, which then
+    // decode out of noise. It runs on its own every few seconds while the name is in view, and
+    // at once when the pointer comes onto the name or it is tapped.
     const mo = document.querySelector('.alias .morph');
     if (mo && !reduce) {
-      const [s1, s2] = mo.children, A = ['& an alien', 'I am you'];
-      let want = 0, have = 0, m = 1, raf2 = 0, t0 = 0;
-      const step = now => {
-        raf2 = 0;
-        m = Math.min(1, ((now || performance.now()) - t0) / 1100);
-        const f2 = m, f1 = 1 - m;
-        s2.style.filter = `blur(${Math.min(8 / (f2 || 1e-3) - 8, 100)}px)`; s2.style.opacity = Math.pow(f2, 0.4);
-        s1.style.filter = `blur(${Math.min(8 / (f1 || 1e-3) - 8, 100)}px)`; s1.style.opacity = Math.pow(f1, 0.4);
-        if (m < 1) raf2 = requestAnimationFrame(step);
-        else { s1.textContent = A[have]; s1.style.filter = ''; s1.style.opacity = 1; s2.style.opacity = 0; mo.classList.remove('melting'); if (want !== have) to(want); }
+      const alias = mo.parentElement, s1 = mo.children[0], A = ['& an alien', 'I am you'], PADX = 70, PADY = 44;
+      const fx = document.createElement('canvas'); fx.className = 'alias-fx'; fx.setAttribute('aria-hidden', 'true'); alias.append(fx);
+      const fc = fx.getContext('2d');
+      let have = 0, busy = false, inView = false, last = performance.now();
+      const sample = str => {
+        const cs = getComputedStyle(s1), S = 4, fs = parseFloat(cs.fontSize);
+        const o = document.createElement('canvas'), oc = o.getContext('2d');
+        oc.font = `${cs.fontWeight} ${fs * S}px ${cs.fontFamily}`;
+        const w = Math.ceil(oc.measureText(str).width) + 8, h = Math.ceil(fs * S * 1.5);
+        o.width = w; o.height = h; oc.font = `${cs.fontWeight} ${fs * S}px ${cs.fontFamily}`; oc.letterSpacing = cs.letterSpacing && cs.letterSpacing !== 'normal' ? (parseFloat(cs.letterSpacing) * S) + 'px' : '0px';
+        oc.fillStyle = '#fff'; oc.textBaseline = 'middle'; oc.fillText(str, 0, h / 2);
+        const d = oc.getImageData(0, 0, w, h).data, out = [];
+        for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (d[(y * w + x) * 4 + 3] > 120) out.push([x / S, y / S - fs * .75 + s1.offsetHeight / 2]);
+        out.sort((p, q) => p[0] - q[0]);
+        return out;
       };
-      const to = i => { want = i; if (i === have || raf2 || m < 1) return; s1.textContent = A[have]; s2.textContent = A[i]; have = i; m = 0; t0 = performance.now(); mo.classList.add('melting'); step(t0); };
+      const GL = '█▓▒░/\\|<>*+#01';
+      const decode = str => { let f = 0; const n = str.length + 6;
+        const st = () => { f++; s1.textContent = [...str].map((c, k) => k < f - 4 ? c : (c === ' ' ? ' ' : GL[(Math.random() * GL.length) | 0])).join(''); if (f < n) setTimeout(st, 38); else s1.textContent = str; }; st(); };
+      const to = i => {
+        if (busy || i === have) return; busy = true; last = performance.now();
+        const a = sample(A[have]), b = sample(A[i]), N = Math.min(420, Math.max(a.length, b.length));
+        const ar = s1.getBoundingClientRect(), al = alias.getBoundingClientRect();
+        const ox = ar.left - al.left + PADX, oy = ar.top - al.top + PADY;
+        const W = Math.ceil(al.width + PADX * 2 + 80), H = Math.ceil(al.height + PADY * 2), d = Math.min(2, devicePixelRatio || 1);
+        Object.assign(fx.style, { left: -PADX + 'px', top: -PADY + 'px', width: W + 'px', height: H + 'px' });
+        fx.width = W * d; fx.height = H * d; fc.setTransform(d, 0, 0, d, 0, 0);
+        const span = Math.max(a[a.length - 1] ? a[a.length - 1][0] : 1, 1);
+        const G = Array.from({ length: N }, (_, j) => { const p = a[Math.floor(j * a.length / N)] || [0, 0], q = b[Math.floor(j * b.length / N)] || [0, 0];
+          const lift = (Math.random() - .5) * 2.2, swirl = (Math.random() - .5) * 130;
+          return { x0: p[0] + ox, y0: p[1] + oy, x1: q[0] + ox, y1: q[1] + oy, cx: (p[0] + q[0]) / 2 + ox + swirl, cy: (p[1] + q[1]) / 2 + oy + lift * (PADY - 6),
+            dl: (p[0] / span) * .38 + Math.random() * .08, warm: Math.random() < .1 }; });
+        mo.classList.add('gone');
+        const t0 = performance.now(), DUR = 1500;
+        const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+        const fr = now => {
+          const k = (now - t0) / DUR; fc.clearRect(0, 0, W, H); fc.globalCompositeOperation = 'lighter';
+          for (const g of G) {
+            const u = Math.max(0, Math.min(1, (k - g.dl) / .55)), e = ease(u), v = 1 - e;
+            const x = v * v * g.x0 + 2 * v * e * g.cx + e * e * g.x1, y = v * v * g.y0 + 2 * v * e * g.cy + e * e * g.y1;
+            const fly = Math.sin(u * Math.PI), al2 = .55 + .45 * fly;
+            fc.fillStyle = g.warm ? `rgba(255, 200, 140, ${al2})` : `rgba(120, 225, 255, ${al2})`;
+            const sz = .9 + fly * 1.1; fc.fillRect(x - sz / 2, y - sz / 2, sz, sz);
+          }
+          fc.globalCompositeOperation = 'source-over';
+          if (k < 1) requestAnimationFrame(fr);
+          else { have = i; mo.classList.remove('gone'); decode(A[i]); setTimeout(() => fc.clearRect(0, 0, W, H), 60); setTimeout(() => (busy = false), 400); }
+        };
+        requestAnimationFrame(fr);
+      };
       h1.addEventListener('pointerenter', () => to(1)); h1.addEventListener('pointerleave', () => to(0));
       h1.addEventListener('click', () => to(have ? 0 : 1));
+      new IntersectionObserver(es => { inView = es[0].isIntersecting; }).observe(alias);
+      setInterval(() => { if (inView && !document.hidden && performance.now() - last > 4200) to(have ? 0 : 1); }, 600);
     }
     if (reduce) return;
     const cv = document.createElement('canvas'); cv.className = 'namefield'; cv.setAttribute('aria-hidden', 'true');
