@@ -793,6 +793,41 @@
     document.addEventListener('visibilitychange', () => { run = !document.hidden && cv.classList.contains('on'); if (run && !raf) raf = requestAnimationFrame(frame); });
   })();
 
+  /* ---------- the Moon in the hero: a faint torch. Where the pointer (or a finger) is, a soft
+     warm circle brightens the lunar surface a little, as if a flashlight were held to it. It is
+     a brighter copy of the same picture, shown only inside a circle, so dark sky stays dark. ---------- */
+  (() => {
+    const moon = document.querySelector('.hero .moon'), img = moon && moon.querySelector('img');
+    if (!img || reduce) return;
+    const hero = moon.closest('.hero') || moon.parentElement;
+    const lit = document.createElement('img'); lit.className = 'moon-lit'; lit.alt = ''; lit.setAttribute('aria-hidden', 'true'); lit.decoding = 'async';
+    const copy = () => { const u = img.currentSrc || img.getAttribute('src'); if (u && lit.src !== u) lit.src = u; };
+    if (img.complete) copy(); img.addEventListener('load', copy);
+    // on the night side the picture is black, so a faint warm wash, kept inside the Moon's disc,
+    // shows the beam there too
+    const glow = document.createElement('div'); glow.className = 'moon-glow'; glow.setAttribute('aria-hidden', 'true');
+    img.after(lit, glow);
+    let tx = -999, ty = -999, x = -999, y = -999, raf = 0, on = false, off = 0;
+    const frame = () => {
+      raf = 0;
+      if (x < -900) { x = tx; y = ty; } else { x += (tx - x) * .18; y += (ty - y) * .18; }
+      moon.style.setProperty('--tx', x.toFixed(1) + 'px'); moon.style.setProperty('--ty', y.toFixed(1) + 'px');
+      if (on && (Math.abs(tx - x) > .3 || Math.abs(ty - y) > .3)) raf = requestAnimationFrame(frame);
+    };
+    const aim = e => {
+      copy(); const r = lit.getBoundingClientRect();
+      tx = e.clientX - r.left; ty = e.clientY - r.top;
+      if (!on) { on = true; moon.classList.add('torch'); }
+      clearTimeout(off); if (!raf) raf = requestAnimationFrame(frame);
+    };
+    const dim = delay => { clearTimeout(off); off = setTimeout(() => { on = false; moon.classList.remove('torch'); x = -999; }, delay); };
+    hero.addEventListener('pointermove', aim);
+    hero.addEventListener('pointerdown', aim);
+    hero.addEventListener('pointerleave', () => dim(0));
+    hero.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') dim(1400); });
+    hero.addEventListener('pointercancel', () => dim(600));
+  })();
+
   /* ---------- the fusion programme's thumbnail: when it scrolls into view, a plasma front
      sweeps across it from left to right, like a confined current lighting up, and leaves
      the picture behind it. A faint filament crosses again on hover. The video itself still

@@ -1116,3 +1116,37 @@ html, body { overflow-x: clip; }
 .alias .morph, .alias .morph.melting { filter: none; }
 .alias .morph > span:first-child { transition: opacity .25s ease; }
 .alias .morph.gone > span:first-child { opacity: 0; }
+
+/* the Moon's faint torch (next.js): a brighter, warmer copy of the picture, seen only in a
+   soft circle around the pointer, and still fading out toward the bottom like the Moon */
+.hero .moon img.moon-lit { animation: none; opacity: 0; transition: opacity .6s ease; pointer-events: none;
+  filter: brightness(1.75) contrast(1.12) sepia(.18) saturate(1.1);
+  -webkit-mask-image: radial-gradient(circle min(190px, 26vw) at var(--tx, -999px) var(--ty, -999px), #000 0, rgba(0, 0, 0, .55) 38%, rgba(0, 0, 0, .15) 62%, transparent 78%),
+    linear-gradient(180deg, #000 0, #000 30%, rgba(0, 0, 0, .35) 58%, transparent 80%);
+  -webkit-mask-composite: source-in;
+  mask-image: radial-gradient(circle min(190px, 26vw) at var(--tx, -999px) var(--ty, -999px), #000 0, rgba(0, 0, 0, .55) 38%, rgba(0, 0, 0, .15) 62%, transparent 78%),
+    linear-gradient(180deg, #000 0, #000 30%, rgba(0, 0, 0, .35) 58%, transparent 80%);
+  mask-composite: intersect; }
+.hero .moon.torch img.moon-lit { opacity: .7; }
+@media (max-width: 760px) {
+  .hero .moon img.moon-lit { -webkit-mask-image: radial-gradient(circle 34vw at var(--tx, -999px) var(--ty, -999px), #000 0, rgba(0, 0, 0, .55) 38%, rgba(0, 0, 0, .15) 62%, transparent 78%), linear-gradient(180deg, #000 0, #000 30%, rgba(0, 0, 0, .35) 58%, transparent 80%);
+    mask-image: radial-gradient(circle 34vw at var(--tx, -999px) var(--ty, -999px), #000 0, rgba(0, 0, 0, .55) 38%, rgba(0, 0, 0, .15) 62%, transparent 78%), linear-gradient(180deg, #000 0, #000 30%, rgba(0, 0, 0, .35) 58%, transparent 80%); }
+  .hero .moon.torch img.moon-lit { opacity: .8; }
+}
+
+/* round 26: the portrait's grey backdrop melts into the page; the face and signature stay */
+.who-photo img { border-radius: 0;
+  -webkit-mask-image: radial-gradient(ellipse 54% 50% at 48% 50%, #000 32%, rgba(0, 0, 0, .62) 60%, rgba(0, 0, 0, .22) 82%, transparent 100%);
+  mask-image: radial-gradient(ellipse 54% 50% at 48% 50%, #000 32%, rgba(0, 0, 0, .62) 60%, rgba(0, 0, 0, .22) 82%, transparent 100%); }
+
+.hero .moon .moon-glow { position: absolute; left: 47%; top: 52px; width: min(1320px, 96vw); aspect-ratio: 1; pointer-events: none; opacity: 0; transition: opacity .6s ease;
+  background: radial-gradient(circle min(190px, 26vw) at var(--tx, -999px) var(--ty, -999px), rgba(255, 238, 210, .13), rgba(255, 238, 210, .045) 45%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 49.3% 49.3% at 50% 50%, #000 98%, transparent 100%), linear-gradient(180deg, #000 0, #000 30%, rgba(0, 0, 0, .35) 58%, transparent 80%);
+  -webkit-mask-composite: source-in;
+  mask-image: radial-gradient(ellipse 49.3% 49.3% at 50% 50%, #000 98%, transparent 100%), linear-gradient(180deg, #000 0, #000 30%, rgba(0, 0, 0, .35) 58%, transparent 80%);
+  mask-composite: intersect; }
+.hero .moon.torch .moon-glow { opacity: 1; }
+@media (max-width: 760px) {
+  .hero .moon .moon-glow { left: 34vw; top: 40px; width: 140vw;
+    background: radial-gradient(circle 34vw at var(--tx, -999px) var(--ty, -999px), rgba(255, 238, 210, .13), rgba(255, 238, 210, .045) 45%, transparent 75%); }
+}
