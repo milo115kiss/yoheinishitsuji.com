@@ -7,6 +7,7 @@
   const W = window.SHADER_WORKS || {};
   const S = window.Stage || { set() {}, veil() {}, pause() {}, paused: () => false, ok: false };
   const ja = root.lang === 'ja';
+  const still = k => 'url(' + (root.dataset.root || '') + 'img/still/' + k + '.webp)';
 
   /* ---------- header turns solid once you scroll ---------- */
   const bar = document.querySelector('.top');
@@ -28,7 +29,7 @@
     const GL = ja ? 'アイウエオカキクケコ01ΣΔ∞' : '01<>/\\|=+*#ΣΔ∞{}';
     let i = 0, hold = false, armed = null, touchy = false, run = 0;
     const scramble = (el, text) => {
-      const id = ++run, chars = [...text], n = chars.length, t0 = performance.now(), dur = Math.min(700, 240 + n * 12);
+      const id = ++run, chars = [...text], n = chars.length, t0 = performance.now(), dur = Math.min(360, 160 + n * 8);
       el.setAttribute('aria-label', text);
       const step = now => {
         if (id !== run) return;
@@ -62,7 +63,7 @@
       });
     });
     show(0, true);
-    if (!reduce) setInterval(() => { if (!hold && !document.hidden) show(i + 1); }, 4200);
+    // (no automatic rotation: the question changes when a topic is pointed at, focused or tapped)
   }
 
   /* ---------- which piece the stage shows, and how veiled, follows the section in view ---------- */
@@ -373,7 +374,7 @@
       const b = btns[idx], k = b.dataset.pick, w = W[k];
       if (!w) return;
       btns.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-      const scr = th.querySelector('[data-th-screen]'); if (scr) scr.dataset.stage = k;
+      const scr = th.querySelector('[data-th-screen]'); if (scr) { scr.dataset.stage = k; if (!S.ok) scr.style.backgroundImage = still(k); }
       if (seen) S.set(k);
       cap.textContent = b.dataset.cap; cnt.textContent = [...w.code].length; post.href = w.post;
       const tt = q('[data-th-title]'); if (tt) tt.textContent = b.querySelector('b') ? b.querySelector('b').textContent : k;
@@ -426,6 +427,26 @@
     };
     const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); decode(e.target); } }), { threshold: 0.6 });
     document.querySelectorAll('.hook, .th-head h2, .who .big, .essay-hero h1, .next-essay b').forEach(el => { if (!el.children.length) io.observe(el); });
+  }
+
+  /* ---------- without the live stage (reduced motion, Save-Data, no WebGL2): every screen shows
+     its own piece as a still, and the chapters show theirs on the side away from the text ---------- */
+  if (!S.ok) {
+    document.querySelectorAll('.screen[data-stage]').forEach(s => { s.style.backgroundImage = still(s.dataset.stage); });
+    const chs = [...document.querySelectorAll('.chapter[data-proj]')], pj = document.querySelector('.proj .screen');
+    if (chs.length && pj && 'IntersectionObserver' in window) {
+      const on = new Set();
+      const io2 = new IntersectionObserver(es => {
+        es.forEach(e => e.isIntersecting ? on.add(e.target) : on.delete(e.target));
+        const ch = chs.find(c => on.has(c));
+        root.classList.toggle('still-proj', !!ch);
+        if (!ch) return;
+        const t = ch.querySelector('.ch-in, .band'), tr = t && t.getBoundingClientRect();
+        pj.dataset.side = innerWidth < 761 ? 'top' : (tr && tr.left + tr.width / 2 > innerWidth / 2 ? 'left' : 'right');
+        pj.style.backgroundImage = still(ch.dataset.proj);
+      }, { rootMargin: '-35% 0px -35% 0px' });
+      chs.forEach(c => io2.observe(c));
+    }
   }
 
   /* ---------- pause motion (kept for the next visit) ---------- */

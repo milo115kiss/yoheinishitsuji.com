@@ -1248,3 +1248,25 @@ html, body { overflow-x: clip; }
 @media (max-width: 760px) {
   .hero { min-height: 0; padding-bottom: 32px; }
 }
+
+/* design 2026-12-20 */
+/* headings break between phrases, never inside a word */
+:lang(ja) h1, :lang(ja) h2, :lang(ja) h3, :lang(ja) .big, :lang(ja) .hook, :lang(ja) [data-ask] { word-break: auto-phrase; }
+h1, h2, .hook, .who .big { text-wrap: balance; }
+.who .big .ph { display: inline-block; }
+/* without the live stage, each chapter shows its own piece as a still, on the side away from the text */
+.stage-off .proj { display: block; opacity: 0; visibility: hidden; transition: opacity .6s ease, visibility 0s linear .6s; }
+.stage-off.still-proj .proj { opacity: 1; visibility: visible; transition: opacity .6s ease; }
+.stage-off .proj .screen.bg { opacity: .5; background-size: cover; background-position: center; }
+@media (max-width: 760px) { .stage-off .proj .screen.bg { opacity: .28; } }
+/* shorter dark pauses between sections */
+.pause { min-height: 45svh; }
+.who { padding-top: 11vh; }
+@media (max-width: 760px) { .pause { min-height: 16vh; height: 16vh; } .who { padding-top: 6vh; } }
+/* the portrait sits right beside the text, without an empty band between them */
+@media (min-width: 861px) { .who-cols.with-photo { grid-template-columns: minmax(0, 250px) minmax(0, 1fr); } .who-photo img { width: 100%; } }
+/* phones: the read-the-essay link is a compact row, and all four awards show */
+@media (max-width: 760px) {
+  .go { padding: 13px 16px; } .go .mono { font-size: 14px; color: #e8e8e8; } .go .arrow { grid-row: 1; font-size: 20px; }
+  .hi li:nth-child(n+3) { display: list-item; }
+}
