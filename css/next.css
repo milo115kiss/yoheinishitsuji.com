@@ -9,7 +9,7 @@
   --bg: #000;
   --ink: #ededed;
   --soft: #a1a1a1;
-  --mute: #6f6f6f;
+  --mute: #808080;
   --line: rgba(255, 255, 255, .1);
   --line2: rgba(255, 255, 255, .16);
   --panel: rgba(10, 10, 10, .72);
@@ -1238,4 +1238,13 @@ html, body { overflow-x: clip; }
   .mcard.headline { padding-right: 20px; padding-top: 170px; }
   .mcard.headline .mh-art { left: 0; width: auto; bottom: auto; height: 190px;
     -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent); }
+}
+
+/* review 2026-12-20 */
+/* without the live stage (reduced motion, Save-Data, no WebGL2) the fixed projection box showed the
+   still cover image on the right of every section, over the text and the media cards */
+.stage-off .proj { display: none; }
+/* phones: no empty black band between the hero and the works */
+@media (max-width: 760px) {
+  .hero { min-height: 0; padding-bottom: 32px; }
 }
