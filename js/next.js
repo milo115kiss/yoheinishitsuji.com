@@ -1023,3 +1023,39 @@
     addEventListener('resize', () => { if (innerWidth > 980 && ov.classList.contains('open')) set(false); });
   })();
 })();
+
+/* gold sparks 2026-12-20: a few tiny sparks drift off "Read the essay" as its gold ring sweeps round */
+(() => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const last = new WeakMap();
+  const burst = el => {
+    const now = performance.now();
+    if (now - (last.get(el) || 0) < 1500) return;
+    last.set(el, now);
+    const w = el.offsetWidth, h = el.offsetHeight, per = 2 * (w + h), n = 9 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) {
+      let d = Math.random() * per, x, y, nx, ny;
+      if (d < w) { x = d; y = 0; nx = 0; ny = -1; }
+      else if ((d -= w) < h) { x = w; y = d; nx = 1; ny = 0; }
+      else if ((d -= h) < w) { x = w - d; y = h; nx = 0; ny = 1; }
+      else { x = 0; y = h - (d - w); nx = -1; ny = 0; }
+      const s = document.createElement('span');
+      s.className = 'go-spark';
+      const z = .6 + Math.random() * .9;
+      s.style.left = (x - 1.5) + 'px'; s.style.top = (y - 1.5) + 'px';
+      el.appendChild(s);
+      const dist = 10 + Math.random() * 22, dx = nx * dist + (Math.random() - .5) * 14, dy = ny * dist + (Math.random() - .5) * 14 - 8;
+      const a = s.animate([
+        { transform: 'translate(0,0) scale(' + z + ')', opacity: 0 },
+        { opacity: 1, offset: .2 },
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + (z * .3) + ')', opacity: 0 }
+      ], { duration: 700 + Math.random() * 600, delay: 120 + Math.random() * 520, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' });
+      a.onfinish = () => s.remove();
+    }
+  };
+  document.querySelectorAll('.go').forEach(el => {
+    el.addEventListener('pointerenter', () => burst(el));
+    el.addEventListener('focus', () => burst(el));
+    el.addEventListener('touchstart', () => burst(el), { passive: true });
+  });
+})();

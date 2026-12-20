@@ -1285,3 +1285,7 @@ h1, h2, .hook, .who .big { text-wrap: balance; }
 .go:hover .mono, .go:focus-visible .mono, .go:active .mono { color: #f3e2b4; }
 @keyframes go-gold { from { --ga: -120deg; } to { --ga: 240deg; } }
 @media (prefers-reduced-motion: reduce) { .go, .go::after, .go .mono { transition: none; } .go:hover::after, .go:focus-visible::after, .go:active::after { animation: none; } }
+
+/* gold sparks 2026-12-20 */
+.go-spark { position: absolute; width: 3px; height: 3px; border-radius: 50%; pointer-events: none; z-index: 2;
+  background: radial-gradient(circle, #fff6d8 0, #f2cf7c 45%, rgba(201, 157, 69, 0) 75%); box-shadow: 0 0 6px 1px rgba(240, 200, 110, .55); }
