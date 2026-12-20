@@ -1258,7 +1258,7 @@ h1, h2, .hook, .who .big { text-wrap: balance; }
 .stage-off .proj { display: block; opacity: 0; visibility: hidden; transition: opacity .6s ease, visibility 0s linear .6s; }
 .stage-off.still-proj .proj { opacity: 1; visibility: visible; transition: opacity .6s ease; }
 .stage-off .proj .screen.bg { opacity: .5; background-size: cover; background-position: center; }
-@media (max-width: 760px) { .stage-off .proj .screen.bg { opacity: .28; } }
+@media (max-width: 760px) { .stage-off.still-proj .proj { opacity: 0; visibility: hidden; } } /* phones: the works list already shows the still; a box behind the text reads badly */
 /* shorter dark pauses between sections */
 .pause { min-height: 45svh; }
 .who { padding-top: 11vh; }
