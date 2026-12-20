@@ -74,10 +74,11 @@
   function size() {
     place();
     const ar = ratio(api.key), css = canvas.clientWidth || 960;
-    const bg = canvas.parentElement && canvas.parentElement.classList.contains('bg');
-    // same pixel budget as 1920x1080; a dim background projection needs about half the detail
-    const maxW = Math.sqrt(BASE * BASE * 9 / 16 * ar) * (bg ? 0.7 : 1);
-    const Wd = Math.max(160, Math.round(Math.min(maxW, css * DPR() * (bg ? 0.6 : 1)) * scale)), Hd = Math.round(Wd / ar);
+    // same pixel budget as 1920x1080. The background projection used to run at a reduced size,
+    // which looked coarse; it now gets the screen's full resolution (CSS size x DPR, DPR capped at 2)
+    // like the other screens, and the frame-rate guard below still steps it down on a weak GPU
+    const maxW = Math.sqrt(BASE * BASE * 9 / 16 * ar);
+    const Wd = Math.max(160, Math.round(Math.min(maxW, css * DPR()) * scale)), Hd = Math.round(Wd / ar);
     if (canvas.width !== Wd || canvas.height !== Hd) { canvas.width = Wd; canvas.height = Hd; gl.viewport(0, 0, Wd, Hd); }
   }
   // a soft glow around the screen: a 48x27 copy of the picture, blurred by CSS
