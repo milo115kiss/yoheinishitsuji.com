@@ -1194,3 +1194,10 @@ html, body { overflow-x: clip; }
 
 #fusion-video { scroll-margin-top: 22vh; }
 #fusion-video:target { box-shadow: 0 0 0 1px rgba(127, 227, 255, .6), 0 0 40px -6px rgba(66, 192, 226, .5); transition: box-shadow .6s; }
+
+/* round 30: the radio card spans the full width so Spotify's player has room (its play button sat cut at the right) */
+.mcards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mcard { min-width: 0; }
+.mcard.play { grid-column: 1 / -1; overflow: visible; }
+.mcard .spot { width: 100%; max-width: 100%; min-width: 0; height: 152px; }
+@media (max-width: 760px) { .mcards { grid-template-columns: 1fr; } .mcard.play { padding: 16px 14px; } }
