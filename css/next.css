@@ -1222,3 +1222,20 @@ html, body { overflow-x: clip; }
 }
 .mcard.play .mlink { position: relative; }
 .mcard.play .mlink .arr { right: 0; top: 0; }
+
+/* round 32: the Codrops card shows a live piece on its right, fading into the card; the
+   "simulated reality -a-" still stands in where shaders do not run */
+.mcard.headline { padding-right: 46%; }
+.mcard.headline .mh-art { position: absolute; top: 0; right: 0; bottom: 0; width: 56%; z-index: 0; pointer-events: none;
+  background: url(../img/aw-simulated-a.webp) center / cover;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 38%); mask-image: linear-gradient(90deg, transparent, #000 38%); }
+.mcard.headline .mh-art canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 1s ease; }
+.mcard.headline .mh-art canvas.on { opacity: 1; }
+.mcard.headline > :not(.mh-art) { position: relative; z-index: 1; }
+.mcard.headline .arr { position: absolute; z-index: 2; }
+.mcard.headline:hover .mh-art { filter: brightness(1.15); }
+@media (max-width: 760px) {
+  .mcard.headline { padding-right: 20px; padding-top: 170px; }
+  .mcard.headline .mh-art { left: 0; width: auto; bottom: auto; height: 190px;
+    -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent); }
+}
