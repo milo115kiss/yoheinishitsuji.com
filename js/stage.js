@@ -190,7 +190,7 @@
   api.ok = true;
   root.classList.add('stage-on');
   // a phone found to be slow (low-power) stops the shader here and shows the stills instead
-  document.addEventListener('lowpower', () => { hidden = true; paused = true; if (raf) cancelAnimationFrame(raf); raf = 0; root.classList.remove('stage-on'); root.classList.add('stage-off'); });
+  document.addEventListener('lowpower', () => { api.ok = false; hidden = true; paused = true; if (raf) cancelAnimationFrame(raf); raf = 0; root.classList.remove('stage-on'); root.classList.add('stage-off'); });
   // compile the other pieces ahead, one at a time when the browser is idle, so switching is smooth
   if (document.querySelector('[data-theatre], .chapter')) {
     const todo = Object.keys(W);

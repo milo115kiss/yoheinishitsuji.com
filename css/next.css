@@ -1370,3 +1370,9 @@ h1, h2, .hook, .who .big { text-wrap: balance; }
 
 /* moon to earth 2026-12-21 */
 .wavef.globe canvas { cursor: pointer; background: #000; }
+
+/* loops 2026-12-21: a short loop of the piece over its still, on weak phones */
+video.loop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; opacity: 0;
+  transition: opacity .6s ease; pointer-events: none; z-index: 1; background: transparent; }
+video.loop.on { opacity: 1; }
+.screen > video.loop { position: absolute; z-index: 1; }

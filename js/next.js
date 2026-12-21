@@ -450,7 +450,7 @@
 
   /* ---------- without the live stage (reduced motion, Save-Data, no WebGL2): every screen shows
      its own piece as a still, and the chapters show theirs on the side away from the text ---------- */
-  if (!S.ok) {
+  const stillMode = () => {
     document.querySelectorAll('.screen[data-stage]').forEach(s => { s.style.backgroundImage = still(s.dataset.stage); });
     const chs = [...document.querySelectorAll('.chapter[data-proj]')], pj = document.querySelector('.proj .screen');
     if (chs.length && pj && 'IntersectionObserver' in window) {
@@ -466,7 +466,43 @@
       }, { rootMargin: '-35% 0px -35% 0px' });
       chs.forEach(c => io2.observe(c));
     }
-  }
+  };
+  if (!S.ok) stillMode(); else document.addEventListener('lowpower', stillMode, { once: true });
+
+  /* ---------- weak phones (loops 2026-12-21): where the live pieces are off, each still becomes a short
+     seamless loop of the same piece (6 s, rendered from its code), played only while it is in view ---------- */
+  const loops = () => {
+    const sd = navigator.connection && navigator.connection.saveData;
+    if (reduce || sd || root.dataset.loops || !('IntersectionObserver' in window)) return;
+    root.dataset.loops = '1';
+    const base = (root.dataset.root || '') + 'img/loop/';
+    const url = k => base + k + '.mp4' + (k === 'latest' && LATEST ? '?v=' + encodeURIComponent(LATEST.id) : '');
+    const keyOf = el => { const m = /img\/still\/([\w-]+)\.webp/.exec(el.style.backgroundImage || ''); return m ? m[1] : null; };
+    const sync = v => { if (v._in && !document.hidden && v._k) { const p = v.play(); if (p) p.catch(() => {}); } else if (!v.paused) v.pause(); };
+    const vio = new IntersectionObserver(es => es.forEach(e => { e.target._in = e.isIntersecting; sync(e.target); }), { rootMargin: '120px 0px' });
+    const attach = (host, key) => {
+      let v = [...host.children].find(x => x.matches('video.loop'));
+      if (!key || !W[key]) { if (v) { vio.unobserve(v); v.remove(); } return; }
+      if (!v) {
+        v = document.createElement('video'); v.className = 'loop';
+        v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true; v.preload = 'none';
+        v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true'); v.disablePictureInPicture = true;
+        v.addEventListener('playing', () => v.classList.add('on'));
+        v.addEventListener('error', () => { vio.unobserve(v); v.remove(); });
+        host.prepend(v); vio.observe(v);
+      }
+      if (v._k === key) return;
+      v._k = key; v.classList.remove('on');
+      v.poster = still(key).slice(4, -1); v.src = url(key);
+      sync(v);
+    };
+    const hosts = [...document.querySelectorAll('.screen[data-stage], .proj .screen')];
+    const mo = new MutationObserver(ms => ms.forEach(m => attach(m.target, keyOf(m.target))));
+    hosts.forEach(h => { attach(h, keyOf(h)); mo.observe(h, { attributes: true, attributeFilter: ['style'] }); });
+    document.querySelectorAll('canvas[data-shader]').forEach(c => { if (c.parentElement) attach(c.parentElement, c.dataset.shader); });
+    document.addEventListener('visibilitychange', () => document.querySelectorAll('video.loop').forEach(sync));
+  };
+  if (!S.ok) loops(); else document.addEventListener('lowpower', () => setTimeout(loops, 0), { once: true });
 
   /* ---------- pause motion (kept for the next visit) ---------- */
   document.querySelectorAll('[data-motion]').forEach(b => {
