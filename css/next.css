@@ -1379,3 +1379,14 @@ video.loop.on { opacity: 1; }
 
 /* moon to earth with mars 2026-12-21: the name of the body shown, quiet */
 .wavef .gl-body { font-size: 12px; color: var(--soft, #bdbdbd); letter-spacing: .08em; }
+
+/* loops 2026-12-21 b: without the live stage, every chapter shows its piece behind its opening on phones too
+   (its loop on weak phones, its still where no loop plays), faded at the edges; never blank */
+@media (max-width: 760px) { .stage-off.still-proj .proj { opacity: 1; visibility: visible; } }
+.stage-off .proj .screen.bg { opacity: .62; }
+.stage-off .proj .screen.bg::after { content: ''; position: absolute; inset: -1px; z-index: 2; pointer-events: none;
+  background: radial-gradient(ellipse 72% 72% at 50% 50%, transparent 40%, #000 100%); }
+
+/* sponsor link 2026-12-21 */
+.backed a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.backed a:hover { color: var(--accent, #fff); }
