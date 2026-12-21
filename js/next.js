@@ -559,6 +559,20 @@
     document.addEventListener('visibilitychange', () => document.querySelectorAll('video.loop').forEach(sync));
   };
   if (!S.ok) loops(); else document.addEventListener('lowpower', () => setTimeout(loops, 0), { once: true });
+  /* honest labels 2026-12-21: where the live stage is off, the pieces play as short recordings (or stills),
+     so the words that say "live" or "not videos" say what this device is really showing */
+  const honest = () => {
+    if (root.dataset.honest) return; root.dataset.honest = '1';
+    const rec = root.dataset.loops === '1';
+    const lead = document.querySelector('.th-head > p:not(.eyebrow)');
+    if (lead) lead.textContent = ja
+      ? (rec ? 'この端末では動きを軽くするため，短い録画で流しています．' : 'この端末では静止画で表示しています．') + '多くのスマホやパソコンでは，どれもコードからあなたのブラウザでその場で計算されます．フラクタルとその無限性を眺めてください．'
+      : (rec ? 'On this device the pieces play as short recordings, to keep the page light. ' : 'On this device the pieces are shown as stills. ') + 'On most phones and computers, each one is computed live in your browser from its code. Watch the fractals and their infinity.';
+    const eb = document.querySelector('.th-head .eyebrow'); if (eb) eb.textContent = eb.textContent.replace(/\s*·\s*live\s*$/i, '');
+    document.querySelectorAll('p.live').forEach(p => { p.textContent = p.textContent.replace(/\s*·\s*live\s*$/i, ''); });
+    document.querySelectorAll('figure.shader > figcaption').forEach(c => { c.textContent = rec ? (ja ? '録画' : 'Recording') : (ja ? '静止画' : 'Still'); });
+  };
+  if (!S.ok) honest(); else document.addEventListener('lowpower', () => setTimeout(honest, 0), { once: true });
 
   /* ---------- without the live stage (reduced motion, Save-Data, no WebGL2): every screen shows
      its own piece as a still, and the chapters show theirs on the side away from the text ---------- */
