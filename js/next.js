@@ -993,7 +993,7 @@
      Old waves are never removed (beyond a cap the oldest one folds into the newest), so the
      field keeps the interference of everything that has happened in it. ---------- */
   /* ---------- the wave figure as moon to earth (2026-12-21): a sphere of points, the Moon. A tap sends a wave across it
-     that never fades, and from that spot the points lift, drift and settle again as Mars, the next tap the Earth, then the Moon.
+     that never fades, and from that spot the points scatter in a cloud and gather again as Mars, the next tap the Earth, then the Moon.
      It turns slowly; drag sideways (or with a mouse, any way) to turn it. One WebGL draw of points; fewer points on a
      phone and fewer again on a weak one, which still moves. Reduced motion gets one still frame. ---------- */
   const globeStart = fig => {
@@ -1021,19 +1021,27 @@ void main() {
     col = vec3(0.75, 0.8, 0.9) * (0.25 + 0.5 * rnd * rnd) * (0.8 + 0.2 * sin(T * (0.5 + rnd) + rnd * 40.0)); al = 1.0; return;
   }
   vec3 n = normalize(a.xyz);
-  // the change from one body to the other runs out from where it was tapped; each point lifts and settles on its own
+  // the change from one body to the next: starting where it was tapped, each point flies off on its own path,
+  // hangs for a moment in a loose cloud, and gathers again into the next body (about 2 s in all)
   float th = acos(clamp(dot(n, Mo), -1.0, 1.0));
-  float q = clamp((T - Mt) * 0.9 - th * 0.42 - rnd * 0.45, 0.0, 1.0);
-  float qs = q * q * (3.0 - 2.0 * q);
+  float q = clamp(((T - Mt) - th * 0.15 - rnd * 0.35) / 1.6, 0.0, 1.0);
+  float env = smoothstep(0.0, 0.32, q) * (1.0 - smoothstep(0.58, 1.0, q));
+  float qs = smoothstep(0.38, 0.62, q);
   // bodies: 0 the Moon, 1 Mars, 2 the Earth; the change runs from body Mf to body Mto
   vec3 wf = vec3(Mf < 0.5 ? 1.0 : 0.0, Mf > 0.5 && Mf < 1.5 ? 1.0 : 0.0, Mf > 1.5 ? 1.0 : 0.0);
   vec3 wt = vec3(Mto < 0.5 ? 1.0 : 0.0, Mto > 0.5 && Mto < 1.5 ? 1.0 : 0.0, Mto > 1.5 ? 1.0 : 0.0);
   vec3 wb = mix(wf, wt, qs);
   float e = wb.z;
-  float lift = sin(PI * q) * (0.05 + 0.22 * rnd * rnd);
-  float sw = sin(PI * q) * (rnd - 0.5) * 0.9;
-  vec3 ax = normalize(cross(Mo, n) + vec3(1e-4));
-  vec3 nn = n * cos(sw) + cross(ax, n) * sin(sw) + ax * dot(ax, n) * (1.0 - cos(sw));
+  float lift = 0.0;
+  vec3 nn = n, off = vec3(0.0);
+  if (env > 0.0) {
+    vec3 rv = normalize(vec3(h1(rnd * 31.7 + a.x * 3.1), h1(rnd * 57.3 + a.y * 5.7), h1(rnd * 12.9 + a.z * 7.3)) * 2.0 - 1.0 + n * 0.7);
+    float far = 0.18 + 1.25 * pow(h1(rnd * 91.7 + a.x + a.z), 2.5);   // most stay near, a few fly far
+    vec3 cax = normalize(cross(rv, n) + vec3(1e-4));
+    float cang = env * (h1(rnd * 7.7 + a.y) - 0.5) * 2.4;            // a little curl in flight
+    off = rv * far * env;
+    off = off * cos(cang) + cross(cax, off) * sin(cang) + cax * dot(cax, off) * (1.0 - cos(cang));
+  }
   // waves that never fade: from each tap a ring runs round the sphere and stays
   float h = 0.0, front = 0.0;
   for (int i = 0; i < 8; i++) {
@@ -1053,12 +1061,12 @@ void main() {
   float air = kind >= 1.0 ? 1.0 : 0.0;
   // a clean round body: no relief; the surface shows its features by colour and light only
   float r = dot(wb, vec3(0.78, 0.88, 1.0)) + lift + air * (0.018 + 0.006 * rnd) * (e + 0.6 * wb.y);
-  vec3 wp = Rm * (nn * r), N3 = Rm * nn;
+  vec3 wp = Rm * (nn * r + off), N3 = Rm * nn;
   float persp = 6.0 / (6.0 - wp.z);
   gl_Position = vec4(wp.x * Asp.x * persp, wp.y * Asp.y * persp, -wp.z * 0.2, 1.0);
   // the hidden half: points behind the disc are not drawn
   float rad = dot(wb, vec3(0.78, 0.88, 1.0));
-  bool hidden = wp.z < 0.0 && length(wp.xy) < rad * 0.985;
+  bool hidden = env < 0.2 && wp.z < 0.0 && length(wp.xy) < rad * 0.985;   // while scattered, the cloud is seen through
   vec3 sun = normalize(vec3(-0.62, 0.32, 0.72));
   float lam = dot(N3, sun), facing = max(N3.z, 0.0);
   vec3 moon = pow(cm, vec3(2.0)) * (smoothstep(-0.06, 0.35, lam) * 2.1 + 0.04);
@@ -1073,11 +1081,11 @@ void main() {
   mars += vec3(0.8, 0.42, 0.22) * pow(1.0 - facing, 4.0) * 0.12 * smoothstep(-0.3, 0.4, lam);   // thin dusty air
   vec3 c = wb.x * moon + wb.y * mars + wb.z * earth;
   c *= 1.0 + 0.16 * h; c += vec3(0.55, 0.85, 1.0) * min(front, 1.0) * 0.3;   // the waves stay as faint bands of light
-  c += vec3(0.6, 0.8, 1.0) * sin(PI * q) * 0.12 * rnd;                   // a faint glow while a point is in the air
+  c += vec3(0.6, 0.8, 1.0) * env * 0.12 * (0.4 + rnd);                  // a faint glow while a point is in the air
   al = 1.0;
   if (air > 0.5) { c = (vec3(0.35, 0.6, 1.0) * e + vec3(0.8, 0.5, 0.3) * 0.35 * wb.y) * pow(1.0 - facing, 3.0) * smoothstep(-0.4, 0.5, lam) * 0.9; al = 0.0; }   // the air only adds light
   col = c;
-  gl_PointSize = hidden ? 0.0 : Px * (0.95 + 0.12 * rnd + max(lift, 0.0) * 3.0) * persp;
+  gl_PointSize = hidden ? 0.0 : Px * (0.95 + 0.12 * rnd + env * 0.5 * rnd) * persp;
 }`;
     const FS = `#version 300 es
 precision mediump float;
@@ -1187,7 +1195,7 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
       S.push({ d, t: t + 0.0 });
       if (nOut) nOut.textContent = ja ? `波 ${total}` : `${total} wave${total === 1 ? '' : 's'}`;
       if (morph && still) { state = (state + 1) % 3; mFrom = mTo = state; label(); }
-      else if (morph && t - mT > 3.4) { mFrom = state; state = (state + 1) % 3; mTo = state; mT = t; mO = d; label(); }
+      else if (morph && t - mT > 2.6) { mFrom = state; state = (state + 1) % 3; mTo = state; mT = t; mO = d; label(); }
       kick();
     };
     // a tap starts a wave (and the change); a drag turns the globe. On a touch screen only sideways drags turn it, so the page still scrolls
