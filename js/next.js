@@ -1072,20 +1072,20 @@ void main() {
   vec3 moon = pow(cm, vec3(2.0)) * (smoothstep(-0.06, 0.35, lam) * 2.1 + 0.04);
   float day = smoothstep(-0.12, 0.25, lam);
   vec3 earth = pow(ce.rgb, vec3(1.4)) * (day * 1.7 + 0.02);
-  earth += (1.0 - ce.a) * pow(max(dot(reflect(-sun, N3), vec3(0, 0, 1)), 0.0), 36.0) * 0.55 * day;   // the sun on the sea
+  earth += (1.0 - ce.a) * pow(max(dot(reflect(-sun, N3), vec3(0, 0, 1)), 0.0), 36.0) * vec3(0.18, 0.22, 0.26) * day;   // the sun on the sea
   float city = step(0.86, h1(rnd * 113.0 + a.x * 7.0)) * step(0.5, ce.a) * step(abs(n.y), 0.8);
   earth += vec3(1.0, 0.72, 0.38) * city * (1.0 - smoothstep(-0.2, 0.02, lam)) * 0.55;
   float rim = pow(1.0 - facing, 4.0);
-  earth += vec3(0.22, 0.45, 1.0) * rim * 0.4 * smoothstep(-0.35, 0.4, lam);
+  earth += vec3(0.22, 0.45, 1.0) * rim * 0.18 * smoothstep(-0.35, 0.4, lam);
   vec3 mars = pow(ca, vec3(2.4)) * (smoothstep(-0.08, 0.3, lam) * 1.45 + 0.02);
   mars += vec3(0.8, 0.42, 0.22) * pow(1.0 - facing, 4.0) * 0.12 * smoothstep(-0.3, 0.4, lam);   // thin dusty air
   vec3 c = wb.x * moon + wb.y * mars + wb.z * earth;
   c *= 1.0 + 0.16 * h; c += vec3(0.55, 0.85, 1.0) * min(front, 1.0) * 0.3;   // the waves stay as faint bands of light
   c += vec3(0.6, 0.8, 1.0) * env * 0.12 * (0.4 + rnd);                  // a faint glow while a point is in the air
   al = 1.0;
-  if (air > 0.5) { c = (vec3(0.35, 0.6, 1.0) * e + vec3(0.8, 0.5, 0.3) * 0.35 * wb.y) * pow(1.0 - facing, 3.0) * smoothstep(-0.4, 0.5, lam) * 0.9; al = 0.0; }   // the air only adds light
+  if (air > 0.5) { c = (vec3(0.16, 0.32, 0.65) * e + vec3(0.5, 0.3, 0.18) * 0.3 * wb.y) * pow(1.0 - facing, 3.0) * smoothstep(-0.4, 0.5, lam) * 0.35; al = 0.0; }   // the air only adds light
   col = c;
-  gl_PointSize = hidden ? 0.0 : Px * (0.95 + 0.12 * rnd + env * 0.5 * rnd) * persp;
+  gl_PointSize = hidden ? 0.0 : Px * (0.95 + 0.12 * rnd + env * 0.5 * rnd) * persp * (air > 0.5 ? 0.6 : 1.0);   // the air: small, faint
   // the soft layer: the same points, larger and a little dimmer, drawn first so no dark gaps show between
   // the points at rest (it fades out while the points scatter)
   if (Under > 0.5) {
@@ -1137,7 +1137,7 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
       const im = new Image(); im.decoding = 'async';
       im.onload = () => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); kick(); };
-      im.src = (root.dataset.root || '') + 'img/' + file + '?v=02055ec2';   // the maps' version, so a changed map is fetched anew
+      im.src = (root.dataset.root || '') + 'img/' + file + '?v=d2110e53';   // the maps' version, so a changed map is fetched anew
     };
     gl.uniform1i(U.Tm, 0); gl.uniform1i(U.Te, 1); gl.uniform1i(U.Ta, 2);
 
