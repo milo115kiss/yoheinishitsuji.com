@@ -58,6 +58,80 @@ def clean(s):
     return re.sub(r'\s+', ' ', html.unescape(s)).strip()
 
 
+# ---- one capitalisation rule for every entry, whatever ORCID holds ----
+# Titles: sentence case. The first word, and the first word after a colon, start with a capital;
+# every other word is lower case, except acronyms (two or more capitals, or capitals with digits:
+# CCUS, LLMs, H/V, 3D, UK), single capital letters used as symbols (Q, P-wave, large-N),
+# words with an inner capital (InSight, arXiv) and the proper nouns below.
+PROPER = {w.lower(): w for w in (
+    "Moon Moon's Mars Earth Apollo Moho Argentina Chile Malargüe Malarge Neuquén Nazca Hokkaido Japan "
+    "Northeast Andes Pacific Atlantic Europe Delft Netherlands Optuna Bayesian Gaussian Fourier "
+    "Markov Monte Carlo Sp Python GLSL InSight").split()}
+PHRASES = ['North Sea', 'large-N']  # multi-word proper nouns and fixed terms, written this way everywhere
+# Venues: the journal's or meeting's own name.
+VENUES = {
+    'jrg planets': 'Journal of Geophysical Research: Planets',
+    'jgr planets': 'Journal of Geophysical Research: Planets',
+    'journal of geophysical research planets': 'Journal of Geophysical Research: Planets',
+    'journal of geophysical research: planets': 'Journal of Geophysical Research: Planets',
+    'geophysics': 'Geophysics',
+    'geophysical research abstracts (online)': 'Geophysical Research Abstracts',
+}
+SMALL = set('a an and as at but by for from in into nor of on or per the to up via vs with'.split())
+EDGE = re.compile(r"^([^\w]*)(.*?)([^\w]*)$", re.S)
+
+
+def _piece(p, first):
+    lead, core, tail = EDGE.match(p).groups()
+    if not core:
+        return p
+    low = core.lower()
+    if low in PROPER:
+        new = PROPER[low]
+    elif (sum(c.isupper() for c in core) >= 2
+          or (any(c.isdigit() for c in core) and any(c.isupper() for c in core))
+          or (len(core) == 1 and core.isupper() and core != 'A')
+          or re.search(r'[a-z][A-Z]', core)):
+        new = core  # acronym, symbol or inner capital: kept as written
+    else:
+        new = low
+    if first:
+        new = new[:1].upper() + new[1:]
+    return lead + new + tail
+
+
+def sentence_case(title):
+    letters = [c for c in title if c.isalpha()]
+    if letters and sum(c.isupper() for c in letters) / len(letters) > 0.8:
+        title = title.lower()  # typed in capitals: every word is an ordinary word
+    out, first = [], True
+    for tok in re.split(r'(\s+)', title):
+        if not tok or tok.isspace():
+            out.append(tok)
+            continue
+        parts = re.split(r'([-/])', tok)
+        out.append(''.join(x if x in '-/' else _piece(x, first and i == 0) for i, x in enumerate(parts)))
+        first = tok.endswith((':', '?', '!'))
+    s = ''.join(out)
+    for ph in PHRASES:
+        s = re.sub(re.escape(ph), ph, s, flags=re.I)
+    return s
+
+
+def venue_case(v):
+    if not v or v.lower() in VENUES:
+        return VENUES.get((v or '').lower(), v)
+    words = v.split(' ')
+    if len(words) == 1 and v.isalpha() and v.isupper() and len(v) > 4:
+        return v.capitalize()  # GEOPHYSICS -> Geophysics
+    out = []
+    for i, w in enumerate(words):
+        lead, core, tail = EDGE.match(w).groups()
+        if core.isalpha() and core.islower() and (i == 0 or core not in SMALL):
+            w = lead + core[:1].upper() + core[1:] + tail  # AGU fall meeting -> AGU Fall Meeting
+        out.append(w)
+    return ' '.join(out)
+
 def untrack(url):
     # drop analytics tags that some publishers add to their links (_gl, _ga, utm_..., gclid, fbclid)
     u = urllib.parse.urlsplit(url)
@@ -96,8 +170,8 @@ def works(data):
         y = val(s, 'publication-date', 'year', 'value') or ''
         m = val(s, 'publication-date', 'month', 'value') or '00'
         d = val(s, 'publication-date', 'day', 'value') or '00'
-        out.append({'title': title, 'url': url, 'doi': doi, 'year': y,
-                    'venue': venue(clean(val(s, 'journal-title', 'value'))), 'type': s.get('type') or '',
+        out.append({'title': sentence_case(title), 'url': url, 'doi': doi, 'year': y,
+                    'venue': venue_case(venue(clean(val(s, 'journal-title', 'value')))), 'type': s.get('type') or '',
                     'sort': f'{y or "0000"}-{m}-{d}'})
     out.sort(key=lambda w: (w['sort'], w['title']), reverse=True)
     return out[:LIMIT] if LIMIT else out
