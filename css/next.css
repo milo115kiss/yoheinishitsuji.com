@@ -1340,3 +1340,10 @@ h1, h2, .hook, .who .big { text-wrap: balance; }
 .low-power .iay-text, .low-power .iay-text > span, .low-power .essay-body h2, .low-power .glitchy img.on, .low-power .tag::before,
 .low-power .now .dot, .low-power [style*="drift"] { animation: none !important; }
 .low-power .iamyou-still .iay-text > span { filter: none !important; }
+
+/* hero roles 2026-12-21: the words above the name are quiet links to their chapters */
+.eyebrow.roles a { color: inherit; text-decoration: none; border-bottom: 1px solid rgba(255, 255, 255, .18); padding-bottom: 1px; transition: color .2s, border-color .2s; }
+.eyebrow.roles a:hover, .eyebrow.roles a:active { color: #fff; border-color: var(--cyan, #42c0e2); }
+.eyebrow.roles a:focus-visible { outline: 1px solid var(--cyan, #42c0e2); outline-offset: 4px; border-radius: 2px; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+#art, #science, #energy { scroll-margin-top: 72px; }
