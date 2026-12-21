@@ -1294,3 +1294,8 @@ h1, h2, .hook, .who .big { text-wrap: balance; }
 .th-list .latest .i { color: #e8c070; opacity: 1; }
 .th-list .latest[aria-pressed=true] .i { color: #7a5a22; }
 @media (max-width: 900px) { .th-list .latest b::before { content: attr(data-new) ' · '; font-size: 11px; color: #e8c070; } .th-list .latest[aria-pressed=true] b::before { color: #7a5a22; } }
+
+/* universe full width 2026-12-21 */
+.cosmos { width: 100vw; max-width: none; margin: 2.4em 0 2.4em calc(50% - 50vw); height: 80vh; height: 80svh; max-height: none; aspect-ratio: auto;
+  border: 0; border-radius: 0; background: radial-gradient(ellipse at center, #0b0d1c 0%, #000 70%); }
+@media (max-width: 720px) { .cosmos { margin-left: calc(50% - 50vw); margin-right: 0; height: 70svh; } }
