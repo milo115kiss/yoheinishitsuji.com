@@ -5,7 +5,9 @@
   const coarse = matchMedia('(pointer: coarse)').matches, android = /Android/i.test(nav.userAgent);
   let low = android && (mem <= 4 || cores <= 4);
   try { if (localStorage.getItem('lowpower') === '1') low = true; } catch (_) {}
-  window.LOWPOWER = low; if (low) root.classList.add('low-power');
+  // the podcast player's frame loads a whole app; a weak phone keeps the plain link beside it instead
+  const dropFrames = () => document.querySelectorAll('iframe.spot').forEach(f => f.remove());
+  window.LOWPOWER = low; if (low) { root.classList.add('low-power'); dropFrames(); }
   if (low || !coarse) return;
   // a touch device whose frames keep coming slowly while it scrolls switches over, and remembers it
   let last = 0, n = 0, slow = 0, windows = 0;
@@ -14,7 +16,7 @@
     last = t;
     if (n >= 90) {
       if (slow / n > 0.5) {
-        window.LOWPOWER = true; root.classList.add('low-power');
+        window.LOWPOWER = true; root.classList.add('low-power'); dropFrames();
         try { localStorage.setItem('lowpower', '1'); } catch (_) {}
         document.dispatchEvent(new Event('lowpower')); return;
       }
