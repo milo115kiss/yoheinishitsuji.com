@@ -1005,7 +1005,8 @@
     if (!gl) return false;
     const VS = `#version 300 es
 precision highp float;
-in vec4 a;                 // xyz: direction on the sphere, w: 0..1 random (2..3 = a grid line, 4..5 = a star)
+in vec4 a;                 // xyz: direction on the sphere, w: 0..1 random (2..3 = a grid line, 4..5 = a star,
+                           // 6..7 = a satellite: x its orbit, y where on it, z 1 for the satellite itself and 0 for its path)
 uniform mat3 Rm;           // turn of the globe
 uniform vec2 Asp;          // x scale, y scale (clip space per unit of radius)
 uniform float T, Px, Mt, Mf, Mto, Ls;   // Ls: when the last tap was (for the scan line)
@@ -1018,6 +1019,27 @@ const float PI = 3.14159265;
 float h1(float x) { return fract(sin(x * 91.3458) * 47453.5453); }
 void main() {
   float w = a.w, kind = floor(w * 0.5); float rnd = fract(w);
+  if (kind >= 3.0) {          // satellites: a bright point on an inclined orbit with a dotted trail behind it,
+    int o = int(a.x + 0.5);     // hidden behind the globe; the Moon has two (one polar), the Earth four (three low, one high)
+    float body = o < 2 ? 0.0 : 1.0;
+    float qg = clamp((T - Mt) / 2.0, 0.0, 1.0), eg = mix(Mf, Mto, smoothstep(0.4, 0.7, qg));
+    float envg = smoothstep(0.0, 0.3, qg) * (1.0 - smoothstep(0.55, 1.0, qg));
+    float on = (body < 0.5 ? 1.0 - eg : eg) * (1.0 - envg);   // they fade while the body changes and come back with it
+    float OR[6] = float[6](1.25, 1.5, 1.12, 1.17, 1.32, 1.78), OI[6] = float[6](1.53, 0.5, 0.9, 1.71, 0.49, 0.14);
+    float ON[6] = float[6](0.35, 1.9, 0.0, 1.05, 3.5, 5.2), OSp[6] = float[6](0.33, -0.21, 0.52, 0.47, 0.36, 0.15);
+    float rb = mix(0.78, 1.0, eg), th0 = a.y * 6.2831853, thh = T * OSp[o] + float(o) * 1.7;
+    float ang = a.z > 0.5 ? thh : th0, si = sin(OI[o]), ci = cos(OI[o]), sn = sin(ON[o]), cn = cos(ON[o]);
+    vec3 v = vec3(cos(ang), 0.0, sin(ang)); v = vec3(v.x, v.z * si, v.z * ci); v = vec3(v.x * cn + v.z * sn, v.y, -v.x * sn + v.z * cn);
+    vec3 wp = Rm * (v * OR[o] * rb);
+    float persp = 6.0 / (6.0 - wp.z);
+    gl_Position = vec4(wp.x * Asp.x * persp, wp.y * Asp.y * persp, -wp.z * 0.2, 1.0);
+    float behind = wp.z < 0.0 && length(wp.xy) < rb * 0.99 ? 1.0 : 0.0;
+    float dt = mod((thh - th0) * sign(OSp[o]), 6.2831853) / 6.2831853, trail = dt < 0.3 ? pow(1.0 - dt / 0.3, 2.0) : 0.0;
+    float b = a.z > 0.5 ? 2.4 : 0.1 + 0.9 * trail;
+    col = (a.z > 0.5 ? vec3(0.75, 1.0, 1.0) : vec3(0.25, 0.8, 1.0)) * b * on; al = 0.0;
+    gl_PointSize = (on < 0.02 || behind > 0.5) ? 0.0 : Px * (a.z > 0.5 ? 1.7 : 0.5 + 0.3 * trail) * persp;
+    return;
+  }
   if (kind >= 2.0) {          // a faint star behind
     vec2 qd = a.xy / Asp;
     gl_Position = vec4(a.x, a.y, 0.99, 1.0); gl_PointSize = dot(qd, qd) < 1.1 ? 0.0 : Px * (0.5 + 0.6 * rnd);
@@ -1059,17 +1081,17 @@ void main() {
   vec2 uv = vec2(atan(n.x, n.z) / (2.0 * PI) + 0.5, 0.5 - asin(n.y) / PI);
   vec3 m = textureLod(Tg, uv, 0.0).rgb;
   // what each cell shows: the Moon by its brightness and crater rims, the Earth by its land and coast
-  float hl = smoothstep(0.35, 0.7, m.r), bm = mix(0.03, 0.22 + 0.25 * (m.r - 0.7), hl) * (1.0 - m.g) + 1.7 * m.g * m.g, sm = mix(0.5, 0.85, hl) + 0.5 * m.g;
+  float hl = smoothstep(0.25, 0.5, m.r), bm = mix(0.03, 0.5 + 0.45 * (m.r - 0.6), hl) * (1.0 - m.g) + 1.7 * m.g * m.g, sm = mix(0.5, 0.85, hl) + 0.5 * m.g;
   float coast = 1.0 - abs(m.b * 2.0 - 1.0);
   float be = mix(0.07, 0.8, smoothstep(0.35, 0.65, m.b)) + 0.3 * coast, se = mix(0.45, 1.0, smoothstep(0.3, 0.6, m.b));
   float b = mix(bm, be, e), sz = mix(sm, se, e);
   vec3 hue = mix(mix(vec3(0.4, 0.75, 1.0), vec3(0.6, 1.0, 1.0), m.g), vec3(0.2, 0.95, 1.0), e);   // the crater rims a little paler
-  if (line) { b = 0.2; sz = 0.55; hue = vec3(0.25, 0.7, 1.0); }
+  if (line) { b = mix(0.13, 0.2, e); sz = 0.55; hue = vec3(0.25, 0.7, 1.0); }
   // a soft light from the upper left and a glow at the edge, so it reads as round; the far side shows faintly through
   vec3 sun = normalize(vec3(-0.55, 0.35, 0.75));
   float lam = dot(N3, sun), facing = N3.z;
   float back = env < 0.25 && facing < 0.0 ? 1.0 : 0.0;
-  float lit = 0.35 + 0.65 * smoothstep(-0.35, 0.7, lam);
+  float lit = mix(0.3 + 0.7 * smoothstep(-0.3, 0.55, lam), 0.35 + 0.65 * smoothstep(-0.35, 0.7, lam), e);   // on the Moon a hint of the line between day and night
   vec3 c = hue * b * lit;
   c += vec3(0.2, 0.75, 1.0) * pow(1.0 - abs(facing), 5.0) * 0.18 * (line ? 0.6 : 1.0);   // the edge
   float city = step(0.965, h1(rnd * 113.0 + a.x * 7.0)) * step(0.6, m.b) * e * (line ? 0.0 : 1.0);
@@ -1112,6 +1134,8 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
     const NP = pts.length / 4 - NS;
     for (let lo = -180; lo < 180; lo += GL) for (let la = -90 + GD; la < 90; la += GD) put(la, lo, 2 + Math.random() * 0.999);
     for (let la = -90 + GL; la < 90; la += GL) { const n = Math.round(360 * Math.cos(la * Math.PI / 180) / GD); for (let j = 0; j < n; j++) put(la, j * 360 / n, 2 + Math.random() * 0.999); }
+    // satellites: six orbits (the shader knows each one), a dotted path of points and the satellite itself
+    for (let o = 0; o < 6; o++) { const n = low ? 40 : 90; for (let j = 0; j < n; j++) pts.push(o, j / n, 0, 6 + Math.random() * 0.999); pts.push(o, 0, 1, 6.5); }
     const NT = pts.length / 4, data = new Float32Array(pts);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
@@ -1125,7 +1149,7 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       const im = new Image(); im.decoding = 'async';
       im.onload = () => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); kick(); };
-      im.src = (root.dataset.root || '') + 'img/globe-grid.webp?v=7e6e3734';   // the map's version, so a changed map is fetched anew
+      im.src = (root.dataset.root || '') + 'img/globe-grid.webp?v=8c18c92c';   // the map's version, so a changed map is fetched anew
     }
     gl.uniform1i(U.Tg, 0);
 
@@ -1133,7 +1157,7 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
     const CAP = 8;
     let W = 0, H = 0, dpr = 1, raf = 0, visible = false, auto = true, total = 0, t0 = performance.now(), last = 0;
     let state = 0, mFrom = 0, mTo = 0, mT = -99, mO = [0, 0, 1], lsT = -99;
-    let yaw = 0, pitch = 0.12, vy = 0, vp = 0, spin = 0;
+    let yaw = 0, pitch = 0.12, vy = 0, vp = 0, spin = 0, tilt = 0.05;
     const S = [];   // { d: [x,y,z], t }
     // the cycle: the Moon, the Earth, and back to the Moon
     const NAMES = ja ? ['月', '地球'] : ['the Moon', 'the Earth'], RAD = [0.78, 1.0];
@@ -1155,7 +1179,7 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
     const now = () => (performance.now() - t0) / 1000;
     const R = () => 0.40;   // the Earth's radius as a share of the frame's height
     const rot = () => {     // the globe's turn: spin about its tilted axis, then the viewer's yaw and pitch
-      const ay = spin + yaw, tl = 0.41, cy = Math.cos(ay), sy = Math.sin(ay), ct = Math.cos(tl), st = Math.sin(tl), cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const ay = spin + yaw, tl = tilt, cy = Math.cos(ay), sy = Math.sin(ay), ct = Math.cos(tl), st = Math.sin(tl), cp = Math.cos(pitch), sp = Math.sin(pitch);
       const Ry = [cy, 0, -sy, 0, 1, 0, sy, 0, cy], Rz = [ct, st, 0, -st, ct, 0, 0, 0, 1], Rx = [1, 0, 0, 0, cp, sp, 0, -sp, cp];
       const mul = (A, B) => { const C = new Array(9); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) C[c * 3 + r] = A[r] * B[c * 3] + A[3 + r] * B[c * 3 + 1] + A[6 + r] * B[c * 3 + 2]; return C; };
       return mul(Rx, mul(Rz, Ry));   // column-major
@@ -1168,7 +1192,17 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
       const t = still ? 0 : now();
       if (!drag) { yaw += vy * dt; pitch += vp * dt; vy *= Math.pow(0.04, dt); vp *= Math.pow(0.04, dt); }
       pitch = Math.max(-1.1, Math.min(1.1, pitch));
-      spin += dt * 0.07;
+      // the Earth turns on its tilted axis; the Moon, as it does, keeps the same face to us: it comes to rest
+      // upright with its near side in front, rocking a little, and is back there each time it returns
+      if (state === 1) { spin += dt * 0.07; tilt += (0.41 - tilt) * (1 - Math.exp(-dt * 0.8)); }
+      else {
+        const k = 1 - Math.exp(-dt * 0.9);
+        tilt += (0.05 - tilt) * k;
+        if (!drag) {
+          const cur = spin + yaw, tgt = Math.round(cur / (2 * Math.PI)) * 2 * Math.PI + 0.12 * Math.sin(t * 0.21);
+          spin += (tgt - cur) * k; pitch += (0.12 + 0.05 * Math.sin(t * 0.17) - pitch) * k * 0.6;
+        }
+      }
       const r = R(), sy = 2 * r, sx = sy * H / W;
       gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniformMatrix3fv(U.Rm, false, rot()); gl.uniform2f(U.Asp, sx, sy); gl.uniform1f(U.T, t);
