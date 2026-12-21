@@ -412,6 +412,46 @@
       setTimeout(() => { copy.textContent = label; }, 1600);
     });
     new IntersectionObserver(es => { seen = es[0].isIntersecting; root.classList.toggle('in-theatre', seen); if (seen) { S.set(btns[idx].dataset.pick); start(); } else stop(); }, { threshold: 0.35 }).observe(th);
+    // works band 2026-12-21: on phones a strip of thumbnails sits over the bottom of the picture, the current work lit
+    // and named; a sideways swipe on the picture moves to the next or the previous work, and dots under it show where you are
+    const scrB = th.querySelector('[data-th-screen]'), listB = th.querySelector('.th-list');
+    if (scrB && listB && !th.querySelector('.th-band')) {
+      const band = document.createElement('div'); band.className = 'th-band';
+      const bn = document.createElement('p'), bnT = document.createElement('b'), bnN = document.createElement('span'); bn.className = 'bn'; bn.append(bnT, bnN);
+      const ol = document.createElement('ol'); ol.setAttribute('aria-label', ja ? '作品を選ぶ' : 'Choose a work');
+      const dots = document.createElement('p'); dots.className = 'th-dots'; dots.setAttribute('aria-hidden', 'true');
+      const base = (root.dataset.root || '') + 'img/';
+      const tb = btns.map((b, i) => {
+        const li = document.createElement('li'), t = document.createElement('button'), k = b.dataset.pick;
+        t.type = 'button'; t.setAttribute('aria-label', (b.querySelector('b') || b).textContent);
+        t.dataset.src = k === 'latest' ? still(k).slice(4, -1) : base + 'thumb/' + k + '.webp?v=f11c2afd';
+        t.addEventListener('click', () => show(i, true));
+        li.append(t); ol.append(li); dots.append(document.createElement('i')); return t;
+      });
+      band.append(bn, ol); scrB.append(band); scrB.after(dots);
+      // the thumbnails load only where the strip shows, once the figure comes near
+      const load = () => { if (getComputedStyle(band).display === 'none') return false;
+        tb.forEach(t => { if (t.dataset.src) { t.style.backgroundImage = `url("${t.dataset.src}")`; delete t.dataset.src; } }); return true; };
+      let nearB = false;
+      if ('IntersectionObserver' in window) { const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { nearB = true; if (load()) io.disconnect(); } }, { rootMargin: '400px 0px' }); io.observe(scrB); } else load();
+      addEventListener('resize', () => { if (nearB) load(); });
+      const mark = () => {
+        tb.forEach((t, i) => t.setAttribute('aria-current', String(i === idx)));
+        [...dots.children].forEach((d, i) => d.classList.toggle('on', i === idx));
+        bnT.textContent = (btns[idx].querySelector('b') || btns[idx]).textContent; bnN.textContent = `${idx + 1} / ${btns.length}`;
+        const t = tb[idx], r = ol.getBoundingClientRect(), tr = t.getBoundingClientRect();
+        if (r.width && (tr.left < r.left + 8 || tr.right > r.right - 8)) ol.scrollBy({ left: tr.left - r.left - (r.width - tr.width) / 2, behavior: reduce ? 'auto' : 'smooth' });
+      };
+      new MutationObserver(mark).observe(listB, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] });
+      // a sideways swipe on the picture: to the left the next work, to the right the previous one
+      let x0 = 0, y0 = 0, on0 = false;
+      scrB.addEventListener('touchstart', e => { on0 = e.touches.length === 1 && !band.contains(e.target); if (on0) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } }, { passive: true });
+      scrB.addEventListener('touchend', e => {
+        if (!on0) return; on0 = false;
+        const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) show(idx + (dx < 0 ? 1 : -1), true);
+      }, { passive: true });
+    }
     show(0);
   }
 
