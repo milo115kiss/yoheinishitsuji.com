@@ -10,7 +10,7 @@ heading. If ORCID cannot be read, the pages are left as they are.
 
     python3 .github/scripts/orcid_papers.py [--dry-run] [SITE_DIR]
 """
-import html, json, re, sys, time, urllib.request
+import html, json, re, sys, time, urllib.parse, urllib.request
 from pathlib import Path
 
 ORCID = '0000-0003-0574-5311'
@@ -58,6 +58,14 @@ def clean(s):
     return re.sub(r'\s+', ' ', html.unescape(s)).strip()
 
 
+def untrack(url):
+    # drop analytics tags that some publishers add to their links (_gl, _ga, utm_..., gclid, fbclid)
+    u = urllib.parse.urlsplit(url)
+    q = [(k, v) for k, v in urllib.parse.parse_qsl(u.query, keep_blank_values=True)
+         if not re.match(r'^(_gl|_ga.*|utm_.*|gclid|fbclid|mc_eid)$', k, re.I)]
+    return urllib.parse.urlunsplit(u._replace(query=urllib.parse.urlencode(q, safe=':/')))
+
+
 def works(data):
     out, seen = [], set()
     for g in data.get('group') or []:
@@ -84,6 +92,7 @@ def works(data):
         url = f'https://doi.org/{doi}' if doi else (val(s, 'url', 'value') or '')
         if url and not re.match(r'^https?://', url):
             url = ''
+        url = untrack(url)
         y = val(s, 'publication-date', 'year', 'value') or ''
         m = val(s, 'publication-date', 'month', 'value') or '00'
         d = val(s, 'publication-date', 'day', 'value') or '00'
