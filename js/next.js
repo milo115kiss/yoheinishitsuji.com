@@ -936,156 +936,227 @@
      A field of points; every touch starts a circular wave whose height never weakens.
      Old waves are never removed (beyond a cap the oldest one folds into the newest), so the
      field keeps the interference of everything that has happened in it. ---------- */
-  /* ---------- the wave figure as night water (2026-12-21): a dark surface under a low moon. Each tap starts a ripple
-     there that never fades, and a light wells up from under the water at that spot, seen through the moving surface;
-     it settles to a low glow that stays. Reduced motion or a weak phone get one still frame. ---------- */
-  const waterWave = fig => {
+  /* ---------- the wave figure as moon to earth (2026-12-21): a sphere of points, the Moon. A tap sends a wave across it
+     that never fades, and from that spot the points lift, drift and settle again as the Earth (and back on the next tap).
+     It turns slowly; drag sideways (or with a mouse, any way) to turn it. One WebGL draw of points; fewer points on a
+     phone and fewer again on a weak one, which still moves. Reduced motion gets one still frame. ---------- */
+  const globeWave = fig => {
     const cv = fig.querySelector('canvas'); if (!cv) return false;
     const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' });
     if (!gl) return false;
-    const FS = `#version 300 es
+    const VS = `#version 300 es
 precision highp float;
-out vec4 o;
-uniform vec2 R;          // drawing buffer, px
-uniform float T;         // time, s
+in vec4 a;                 // xyz: direction on the sphere, w: 0..1 random (2..3 = air, 4..5 = a star)
+uniform mat3 Rm;           // turn of the globe
+uniform vec2 Asp;          // x scale, y scale (clip space per unit of radius)
+uniform float T, Px, Mt, Mf, Mto;
+uniform vec3 Mo;           // where the change started
 uniform int N;
-uniform vec4 S[14];      // wave sources on the water: x, z, born (s), phase
-uniform vec4 L[14];      // lights under the water: x, z, born (s), hue 0..1
-const vec2 V = vec2(1200.0, 744.0);   // the scene is laid out in this virtual frame
-const float K = 0.065, W = 3.6, C = W / K;
-
-void field(vec2 p, out vec2 g) {
-  g = vec2(0);
-  float amp = N > 0 ? 1.0 / sqrt(float(N)) : 0.0;
-  for (int i = 0; i < 14; i++) {
-    if (i >= N) break;
-    vec2 d = p - S[i].xy; float r = max(length(d), 1.0), age = T - S[i].z, reach = age * C - r;
-    if (reach < 0.0) continue;
-    float e = min(1.0, reach / 40.0) * smoothstep(0.0, 30.0, r);
-    g += e * K * cos(K * r - W * age + S[i].w) * d / r;
-  }
-  g *= amp;
-}
-vec3 sky(vec3 d) {
-  float up = max(d.y, 0.0);
-  vec3 col = mix(vec3(0.010, 0.013, 0.022), vec3(0.0), pow(up, 0.5));
-  vec3 m = normalize(vec3(0.08, 0.245, 1.0));
-  float md = dot(d, m);
-  col += vec3(1.0, 0.93, 0.82) * smoothstep(0.99985, 0.9999, md) * 3.0;
-  col += vec3(0.55, 0.5, 0.42) * pow(max(md, 0.0), 900.0) * 0.8 + vec3(0.035, 0.035, 0.04) * pow(max(md, 0.0), 20.0);
-  vec2 q = floor(d.xz / max(d.y, 0.05) * 90.0);
-  col += vec3(0.7) * step(0.997, fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453)) * smoothstep(0.05, 0.3, d.y);
-  return col;
-}
-// a light under the water: it wells up after the tap, then settles to a low glow that stays
-vec3 lights(vec2 q, float spread) {
-  vec3 c = vec3(0);
-  for (int i = 0; i < 14; i++) {
-    if (i >= N) break;
-    float age = T - L[i].z; if (age < 0.0) continue;
-    float I = smoothstep(0.0, 0.9, age) * (0.10 + 0.90 * exp(-age / 4.0));
-    float rad = (34.0 + 26.0 * smoothstep(0.0, 3.0, age)) * spread;
-    float d2 = dot(q - L[i].xy, q - L[i].xy);
-    vec3 hue = mix(vec3(0.25, 0.78, 0.95), vec3(0.55, 0.95, 0.85), L[i].w);
-    c += hue * I * (exp(-d2 / (2.0 * rad * rad)) + 0.05 * exp(-d2 / (2.0 * 9.0 * rad * rad)));
-  }
-  return c;
-}
+uniform vec4 S[8];         // waves: direction xyz, born (s)
+uniform sampler2D Tm, Te;
+out vec3 col; out float al;
+const float PI = 3.14159265;
+float h1(float x) { return fract(sin(x * 91.3458) * 47453.5453); }
 void main() {
-  vec2 fc = gl_FragCoord.xy * (V.x / R.x);
-  vec2 uv = (fc - 0.5 * V) / V.y;
-  vec3 ro = vec3(V.x * 0.5, 150.0, -60.0);
-  float tilt = 0.30;
-  vec3 fw = vec3(0.0, -sin(tilt), cos(tilt)), rt = vec3(1, 0, 0), up = cross(fw, rt);
-  vec3 rd = normalize(fw + uv.x * rt * 1.1 + uv.y * up * 1.1);
-  vec3 col;
-  if (rd.y >= -1e-3) col = sky(rd);
-  else {
-    float t = -ro.y / rd.y; vec3 hp = ro + rd * t;
-    vec2 g; field(hp.xz, g);
-    float A = 5.0;
-    vec3 n = normalize(vec3(-g.x * A, 1.0, -g.y * A));
-    float fres = 0.02 + 0.98 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
-    vec3 refl = sky(reflect(rd, n));
-    // the ray goes on into the water, bent by the surface, and meets the light below
-    vec3 tr = refract(rd, n, 1.0 / 1.33);
-    float depth = 46.0;
-    vec2 q = hp.xz + tr.xz * (depth / max(-tr.y, 0.05));
-    vec3 below = vec3(0.002, 0.004, 0.006) + lights(q, 1.0) * 0.55;
-    below += lights(hp.xz, 1.6) * 0.06;                 // a little of the glow lifts the surface itself
-    col = mix(below, refl, fres);
-    col *= exp(-t * 0.0006);
+  float w = a.w, kind = floor(w * 0.5); float rnd = fract(w);
+  if (kind >= 2.0) {          // a still, faint star behind
+    vec2 qd = a.xy / Asp;   // none inside the disc
+    gl_Position = vec4(a.x, a.y, 0.99, 1.0); gl_PointSize = dot(qd, qd) < 1.05 ? 0.0 : Px * (0.6 + 0.8 * rnd);
+    col = vec3(0.75, 0.8, 0.9) * (0.25 + 0.5 * rnd * rnd) * (0.8 + 0.2 * sin(T * (0.5 + rnd) + rnd * 40.0)); al = 1.0; return;
   }
-  col = col / (1.0 + col * 0.6);
-  o = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
-}
-`;
-    const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); return gl.getShaderParameter(x, gl.COMPILE_STATUS) ? x : null; };
-    const vs = sh(gl.VERTEX_SHADER, '#version 300 es\nin vec2 v;void main(){gl_Position=vec4(v,0,1);}'), fs = sh(gl.FRAGMENT_SHADER, FS);
+  vec3 n = normalize(a.xyz);
+  // the change from one body to the other runs out from where it was tapped; each point lifts and settles on its own
+  float th = acos(clamp(dot(n, Mo), -1.0, 1.0));
+  float q = clamp((T - Mt) * 0.9 - th * 0.42 - rnd * 0.45, 0.0, 1.0);
+  float qs = q * q * (3.0 - 2.0 * q);
+  float e = mix(Mf, Mto, qs);
+  float lift = sin(PI * q) * (0.05 + 0.22 * rnd * rnd);
+  float sw = sin(PI * q) * (rnd - 0.5) * 0.9;
+  vec3 ax = normalize(cross(Mo, n) + vec3(1e-4));
+  vec3 nn = n * cos(sw) + cross(ax, n) * sin(sw) + ax * dot(ax, n) * (1.0 - cos(sw));
+  // waves that never fade: from each tap a ring runs round the sphere and stays
+  float h = 0.0, front = 0.0;
+  for (int i = 0; i < 8; i++) {
+    if (i >= N) break;
+    float s = acos(clamp(dot(n, S[i].xyz), -1.0, 1.0)), age = T - S[i].w, reach = age * 0.42 - s;
+    if (reach < 0.0) continue;
+    h += min(1.0, reach / 0.12) * sin(s * 15.0 - age * 6.3 + S[i].w * 7.0);
+    front += max(0.0, 1.0 - reach / 0.1);
+  }
+  if (N > 0) h /= sqrt(float(N));
+  vec2 uv = vec2(atan(n.x, n.z) / (2.0 * PI) + 0.5, 0.5 - asin(n.y) / PI);
+  vec3 cm = textureLod(Tm, uv, 0.0).rgb;
+  vec4 ce = textureLod(Te, uv, 0.0);
+  float air = kind >= 1.0 ? 1.0 : 0.0;
+  float r = mix(0.78 + 0.012 * (cm.r - 0.5), 1.0 + 0.008 * ce.a, e) + lift + 0.014 * h + air * (0.03 + 0.012 * rnd) * e;
+  vec3 wp = Rm * (nn * r), N3 = Rm * nn;
+  float persp = 6.0 / (6.0 - wp.z);
+  gl_Position = vec4(wp.x * Asp.x * persp, wp.y * Asp.y * persp, -wp.z * 0.2, 1.0);
+  // the hidden half: points behind the disc are not drawn
+  float rad = mix(0.78, 1.0, e);
+  bool hidden = wp.z < 0.0 && length(wp.xy) < rad * 0.985;
+  vec3 sun = normalize(vec3(-0.62, 0.32, 0.72));
+  float lam = dot(N3, sun), facing = max(N3.z, 0.0);
+  vec3 moon = pow(cm, vec3(2.0)) * (smoothstep(-0.06, 0.35, lam) * 2.1 + 0.04);
+  float day = smoothstep(-0.12, 0.25, lam);
+  vec3 earth = pow(ce.rgb, vec3(1.4)) * (day * 1.7 + 0.02);
+  earth += (1.0 - ce.a) * pow(max(dot(reflect(-sun, N3), vec3(0, 0, 1)), 0.0), 36.0) * 0.55 * day;   // the sun on the sea
+  float city = step(0.86, h1(rnd * 113.0 + a.x * 7.0)) * step(0.5, ce.a) * step(abs(n.y), 0.8);
+  earth += vec3(1.0, 0.72, 0.38) * city * (1.0 - smoothstep(-0.2, 0.02, lam)) * 0.55;
+  float rim = pow(1.0 - facing, 4.0);
+  earth += vec3(0.22, 0.45, 1.0) * rim * 0.4 * smoothstep(-0.35, 0.4, lam);
+  vec3 c = mix(moon, earth, e);
+  c *= 1.0 + 0.3 * h; c += vec3(0.55, 0.85, 1.0) * min(front, 1.0) * 0.35;
+  c += vec3(0.6, 0.8, 1.0) * sin(PI * q) * 0.12 * rnd;                   // a faint glow while a point is in the air
+  al = 1.0;
+  if (air > 0.5) { c = vec3(0.35, 0.6, 1.0) * pow(1.0 - facing, 3.0) * smoothstep(-0.4, 0.5, lam) * 0.9 * e; al = 0.0; }   // the air only adds light
+  col = c;
+  gl_PointSize = hidden ? 0.0 : Px * (0.85 + 0.35 * rnd + lift * 3.0) * persp;
+}`;
+    const FS = `#version 300 es
+precision mediump float;
+in vec3 col; in float al; out vec4 o;
+void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1.0) discard;
+  float k = 1.0 - d * d; vec3 c = col / (1.0 + col * 0.5); o = vec4(pow(c, vec3(1.0 / 2.2)) * k, k * al); }`;
+    const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(x)); return null; } return x; };
+    const vs = sh(gl.VERTEX_SHADER, VS), fs = sh(gl.FRAGMENT_SHADER, FS);
     if (!vs || !fs) return false;
-    const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.bindAttribLocation(pr, 0, 'v'); gl.linkProgram(pr);
+    const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
     gl.useProgram(pr);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const U = {}; ['R', 'T', 'N', 'S', 'L'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
-    const nOut = fig.querySelector('[data-wv-n]');
-    const small = matchMedia('(pointer: coarse)').matches || innerWidth < 761, low = !!window.LOWPOWER, still = reduce || low;
-    const CAP = 14, VX = 1200, VY = 744;
-    let W = 0, H = 0, raf = 0, visible = false, auto = true, total = 0, t0 = performance.now();
-    const S = [];   // { x, z, t, ph, hue }
+    const U = {}; ['Rm', 'Asp', 'T', 'Px', 'Mt', 'Mf', 'Mto', 'Mo', 'N', 'S', 'Tm', 'Te'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
+
+    const small = matchMedia('(pointer: coarse)').matches || innerWidth < 761, low = !!window.LOWPOWER, still = reduce;
+    const NP = low ? 3500 : small ? 9000 : 30000, NA = Math.round(NP * 0.08), NS = low ? 120 : 400;
+    const data = new Float32Array((NP + NA + NS) * 4);
+    const G = Math.PI * (3 - Math.sqrt(5));
+    let k = 0;
+    const put = (x, y, z, w) => { data[k++] = x; data[k++] = y; data[k++] = z; data[k++] = w; };
+    for (let i = 0; i < NS; i++) put(Math.random() * 2 - 1, Math.random() * 2 - 1, 0, 4 + Math.random() * 0.999);   // stars first, behind
+    // evenly spread (a Fibonacci sphere), each point nudged a little so no regular pattern shows
+    const jit = 1.6 / Math.sqrt(NP);
+    for (let i = 0; i < NP; i++) { const y = Math.max(-1, Math.min(1, 1 - 2 * (i + 0.5) / NP + (Math.random() - 0.5) * jit)), r = Math.sqrt(1 - y * y), t = G * i + (Math.random() - 0.5) * jit * 2 / Math.max(r, 0.05); put(Math.cos(t) * r, y, Math.sin(t) * r, Math.random() * 0.999); }
+    for (let i = 0; i < NA; i++) { const y = 1 - 2 * (i + 0.5) / NA, r = Math.sqrt(1 - y * y), t = G * i * 1.7; put(Math.cos(t) * r, y, Math.sin(t) * r, 2 + Math.random() * 0.999); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+    // the two maps (512x256), black until they arrive
+    const tex = (unit, file) => {
+      const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([20, 20, 20, 0]));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const im = new Image(); im.decoding = 'async';
+      im.onload = () => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); kick(); };
+      im.src = (root.dataset.root || '') + 'img/' + file;
+    };
+    gl.uniform1i(U.Tm, 0); gl.uniform1i(U.Te, 1);
+
+    const nOut = fig.querySelector('[data-wv-n]'), hint = fig.querySelector('.hint');
+    const CAP = 8;
+    let W = 0, H = 0, dpr = 1, raf = 0, visible = false, auto = true, total = 0, t0 = performance.now(), last = 0;
+    let state = 0, mFrom = 0, mTo = 0, mT = -99, mO = [0, 0, 1];
+    let yaw = 0, pitch = 0.12, vy = 0, vp = 0, spin = 0;
+    const S = [];   // { d: [x,y,z], t }
+    const label = () => {
+      if (hint) hint.textContent = ja ? (state ? 'タップすると波が生まれ，月に戻る' : 'タップすると波が生まれ，月が地球になる')
+        : (state ? 'Tap: a wave, and back to the Moon' : 'Tap: a wave, and the Moon becomes the Earth');
+    };
+    cv.setAttribute('aria-label', ja ? '粒子でできた月．触れると減衰しない波が球面を走り，そこから粒子が舞い上がって地球へと形を変える．もう一度触れると月に戻る．'
+      : 'The Moon made of points. A touch sends a wave round it that never fades, and from there the points lift and settle as the Earth; touch again for the Moon.');
+    label();
     const size = () => {
-      const d = Math.min(devicePixelRatio || 1, small ? 1 : 1.5) * (low ? 0.75 : 1);
+      dpr = Math.min(devicePixelRatio || 1, small ? 1.5 : 1.5) * (low ? 0.8 : 1);
       W = cv.clientWidth; H = Math.round(W * 0.62);
-      cv.width = Math.max(1, Math.round(W * d)); cv.height = Math.max(1, Math.round(H * d)); gl.viewport(0, 0, cv.width, cv.height);
+      cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr)); gl.viewport(0, 0, cv.width, cv.height);
     };
     const now = () => (performance.now() - t0) / 1000;
-    // the point on the water under a point of the picture (the same camera as the shader)
-    const onWater = (cx, cy) => {
-      const fx = cx / W * VX, fy = VY - cy / H * VY, ux = (fx - VX / 2) / VY, uy = (fy - VY / 2) / VY, ti = 0.30;
-      const fw = [0, -Math.sin(ti), Math.cos(ti)], up = [0, Math.cos(ti), Math.sin(ti)];
-      let rx = ux * 1.1, ry = fw[1] + uy * 1.1 * up[1], rz = fw[2] + uy * 1.1 * up[2];
-      ry = Math.min(ry, -0.02 * Math.hypot(rx, rz));   // a tap on the sky lands on the far water
-      const t = -150 / ry, hx = Math.hypot(rx, rz), l = Math.hypot(hx, ry);
-      // the light sits a little further off, so that, seen through the surface, it shows right under the finger
-      const si = hx / l / 1.33, sh = 46 * si / Math.sqrt(1 - si * si);
-      const x = VX / 2 + rx * t, z = -60 + rz * t;
-      return [x, z, x + rx / hx * sh, z + rz / hx * sh];
+    const R = () => 0.40;   // the Earth's radius as a share of the frame's height
+    const rot = () => {     // the globe's turn: spin about its tilted axis, then the viewer's yaw and pitch
+      const ay = spin + yaw, tl = 0.41, cy = Math.cos(ay), sy = Math.sin(ay), ct = Math.cos(tl), st = Math.sin(tl), cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const Ry = [cy, 0, -sy, 0, 1, 0, sy, 0, cy], Rz = [ct, st, 0, -st, ct, 0, 0, 0, 1], Rx = [1, 0, 0, 0, cp, sp, 0, -sp, cp];
+      const mul = (A, B) => { const C = new Array(9); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) C[c * 3 + r] = A[r] * B[c * 3] + A[3 + r] * B[c * 3 + 1] + A[6 + r] * B[c * 3 + 2]; return C; };
+      return mul(Rx, mul(Rz, Ry));   // column-major
     };
-    const add = (cx, cy, when) => {
-      total++;
-      if (S.length >= CAP) S.shift();   // the field already holds it in its pattern; keep the cost bounded
-      const [x, z, lx, lz] = onWater(cx, cy);
-      S.push({ x, z, lx, lz, t: when === undefined ? now() : when, ph: Math.random() * 6.283, hue: Math.random() });
-      if (nOut) nOut.textContent = ja ? `波 ${total}` : `${total} wave${total === 1 ? '' : 's'}`;
-      kick();
-    };
-    const sv = new Float32Array(CAP * 4), lv = new Float32Array(CAP * 4);
-    const draw = () => {
+    const sv = new Float32Array(CAP * 4);
+    const draw = nowMs => {
       raf = 0;
-      const t = still ? 14 : now();
-      S.forEach((q, i) => { sv.set([q.x, q.z, q.t, q.ph], i * 4); lv.set([q.lx, q.lz, q.t, q.hue], i * 4); });
-      gl.uniform2f(U.R, cv.width, cv.height); gl.uniform1f(U.T, t); gl.uniform1i(U.N, S.length);
-      gl.uniform4fv(U.S, sv); gl.uniform4fv(U.L, lv);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (low && last && nowMs - last < 32) { if (visible && !still) raf = requestAnimationFrame(draw); return; }
+      const dt = last ? Math.min(0.1, (nowMs - last) / 1000) : 0.016; last = nowMs;
+      const t = still ? 0 : now();
+      if (!drag) { yaw += vy * dt; pitch += vp * dt; vy *= Math.pow(0.04, dt); vp *= Math.pow(0.04, dt); }
+      pitch = Math.max(-1.1, Math.min(1.1, pitch));
+      spin += dt * 0.07;
+      const r = R(), sy = 2 * r, sx = sy * H / W;
+      gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniformMatrix3fv(U.Rm, false, rot()); gl.uniform2f(U.Asp, sx, sy); gl.uniform1f(U.T, t);
+      const spacing = Math.sqrt(Math.PI * (r * H) ** 2 / (NP / 2));
+      gl.uniform1f(U.Px, Math.max(1.4, Math.min(4.2, spacing * 1.25)) * dpr);
+      gl.uniform1f(U.Mt, mT); gl.uniform1f(U.Mf, mFrom); gl.uniform1f(U.Mto, mTo); gl.uniform3fv(U.Mo, mO);
+      S.forEach((q, i) => sv.set([q.d[0], q.d[1], q.d[2], q.t], i * 4));
+      gl.uniform1i(U.N, S.length); gl.uniform4fv(U.S, sv);
+      gl.drawArrays(gl.POINTS, 0, NP + NA + NS);
       if (visible && !still && !document.hidden) raf = requestAnimationFrame(draw);
     };
     const kick = () => { if (!raf && (visible || still)) raf = requestAnimationFrame(draw); };
-    cv.addEventListener('pointerdown', e => { const r = cv.getBoundingClientRect(); auto = false; add(e.clientX - r.left, e.clientY - r.top); });
-    // until someone touches it, a few waves start on their own
-    const seed = () => { if (!auto || !visible || still || S.length >= 5) return; add(W * (0.2 + 0.6 * Math.random()), H * (0.45 + 0.4 * Math.random())); };
-    setInterval(seed, 2600);
-    new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) { if (!S.length) seed(); kick(); } }).observe(cv);
-    document.addEventListener('visibilitychange', kick);
+    // the point of the sphere under a point of the picture (or the nearest point on its edge)
+    const onSphere = (cx, cy) => {
+      const rad = (state ? 1 : 0.78) * R() * H;
+      let x = (cx - W / 2) / rad, y = (H / 2 - cy) / rad; const l = Math.hypot(x, y); if (l > 0.999) { x /= l * 1.001; y /= l * 1.001; }
+      const z = Math.sqrt(Math.max(0, 1 - x * x - y * y)), M = rot();
+      // inverse of the turn (its transpose), column-major
+      return [M[0] * x + M[1] * y + M[2] * z, M[3] * x + M[4] * y + M[5] * z, M[6] * x + M[7] * y + M[8] * z];
+    };
+    const tap = (cx, cy, morph = true) => {
+      const d = onSphere(cx, cy), t = still ? 0 : now();
+      total++;
+      if (S.length >= CAP) S.shift();
+      S.push({ d, t: t + 0.0 });
+      if (nOut) nOut.textContent = ja ? `波 ${total}` : `${total} wave${total === 1 ? '' : 's'}`;
+      if (morph && still) { state = 1 - state; mFrom = mTo = state; label(); }
+      else if (morph && t - mT > 3.4) { mFrom = state; state = 1 - state; mTo = state; mT = t; mO = d; label(); }
+      kick();
+    };
+    // a tap starts a wave (and the change); a drag turns the globe. On a touch screen only sideways drags turn it, so the page still scrolls
+    let drag = false, sx0 = 0, sy0 = 0, px = 0, py = 0, moved = 0, downT = 0;
+    cv.style.touchAction = 'pan-y';
+    cv.addEventListener('pointerdown', e => { drag = true; moved = 0; downT = performance.now(); sx0 = px = e.clientX; sy0 = py = e.clientY; vy = vp = 0; try { cv.setPointerCapture(e.pointerId); } catch {} });
+    cv.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = e.clientX - px, dy = e.clientY - py; px = e.clientX; py = e.clientY;
+      moved = Math.max(moved, Math.hypot(e.clientX - sx0, e.clientY - sy0));
+      if (moved < 5) return;
+      const k = 3.2 / Math.max(200, W);
+      yaw += dx * k; vy = dx * k * 60;
+      if (e.pointerType !== 'touch') { pitch += dy * k; vp = dy * k * 60; }
+      auto = false; kick();
+    });
+    const up = e => {
+      if (!drag) return; drag = false;
+      if (e.type === 'pointerup' && moved < 6 && performance.now() - downT < 600) { const r = cv.getBoundingClientRect(); auto = false; tap(e.clientX - r.left, e.clientY - r.top); }
+    };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    // until someone touches it, the Moon turns by itself and, once, becomes the Earth and back
+    let seen = 0;
+    setInterval(() => {
+      if (!auto || !visible || still) return;
+      seen++;
+      if (seen === 2 || seen === 4) tap(W * (0.4 + 0.2 * Math.random()), H * (0.4 + 0.2 * Math.random()), false);
+      if (seen === 3 || seen === 7) tap(W * 0.45, H * 0.45, true);
+    }, 2500);
+    new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) { last = 0; kick(); } }).observe(cv);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = 0; kick(); } });
     let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { size(); kick(); }, 150); });
     size();
-    if (still) { add(W * .3, H * .55, 0); add(W * .68, H * .7, 1.6); add(W * .5, H * .5, 3); draw(); }
-    fig.classList.add('water');
+    tex(0, 'globe-moon.webp'); tex(1, 'globe-earth.webp');
+    fig.classList.add('globe');
     return true;
   };
 
   document.querySelectorAll('[data-wave]').forEach(fig => {
-    if (waterWave(fig)) return;
+    if (globeWave(fig)) return;
     const cv = fig.querySelector('canvas'), ctx = cv.getContext('2d');
     const nOut = fig.querySelector('[data-wv-n]');
     const CAP = 14, K = 0.065, OMEGA = 3.6, C = OMEGA / K;   // wave number per px, rad/s, so speed C px/s
