@@ -26,7 +26,8 @@ void main(){
   float a = c.a * expo * fade * min(1.0, want / px);
   a *= smoothstep(nearF.x, nearF.y, z);
   if (maxPx > 100.0) { float q = want / (dpr * 170.0); a /= 1.0 + q * q; }
-  gl_PointSize = px; vc = vec4(c.rgb, a);
+  if (maxPx > 100.0 && want > maxPx * dpr * 1.6) a = 0.0;   // a sprite far larger than the cap is faint anyway: skip it
+  gl_PointSize = a < 1e-4 ? 0.0 : px; vc = vec4(c.rgb, a);
 }`;
 
 export const FS = `#version 300 es
@@ -100,7 +101,8 @@ export function build(n = 110000, seed = 7) {
     for (let j = 0; j < 9; j++) push(stars, cx + g() * 0.007, g() * 0.004, cz + g() * 0.007, 0.0016, r() < 0.6 ? COL.H : COL.B, 0.10 + 0.12 * r());
   }
   // unresolved light: large faint clouds that follow the same structure
-  for (let i = 0; i < 9000; i++) {
+  const NG = n < 80000 ? 5000 : 9000, gk = 9000 / NG;   // fewer, brighter clouds on small screens
+  for (let i = 0; i < NG; i++) {
     let x, y, z, col; const bul = r() < 0.10;
     if (bul) { const R = 0.075; x = g() * R; y = g() * R * 0.6; z = g() * R; col = mix(COL.M, COL.K, r()); }
     else {
@@ -108,7 +110,7 @@ export function build(n = 110000, seed = 7) {
       x = Math.cos(th) * rad; z = Math.sin(th) * rad; y = g() * 0.022 * (1 + rad);
       col = rad < 0.3 ? mix(COL.K, COL.F, rad / 0.3) : mix(COL.F, COL.B, Math.min(1, (rad - 0.3) / 0.6) * 0.6);
     }
-    const hr = Math.hypot(x, z), u = Math.min(1, Math.max(0, (hr - 0.05) / 0.4)), near = bul ? 0.9 : 0.08 + 0.92 * u * u * (3 - 2 * u); push(glow, x, y, z, 0.06 + r() * 0.08, col, (0.006 + 0.008 * r()) * near);
+    const hr = Math.hypot(x, z), u = Math.min(1, Math.max(0, (hr - 0.05) / 0.4)), near = bul ? 0.9 : 0.08 + 0.92 * u * u * (3 - 2 * u); push(glow, x, y, z, 0.06 + r() * 0.08, col, (0.006 + 0.008 * r()) * near * gk);
   }
   // dust lanes on the inner (leading) edge of each arm
   for (let i = 0; i < Math.round(n * 0.20); i++) {
@@ -153,9 +155,10 @@ export function buildBand(n = 40000, seed = 23) {
     const t = r(), col = t < 0.08 ? COL.B : t < 0.2 ? COL.A : t < 0.45 ? COL.F : t < 0.7 ? COL.G : COL.K;
     stars.push(r() * BAND, g() * 0.016, r() * BAND, 0.0005 + r() * 0.0007, col[0], col[1], col[2], 0.35 + 0.8 * r() * r());
   }
-  for (let i = 0; i < 3500; i++) {
+  const NB = n < 30000 ? 2000 : 3500, bk = 3500 / NB;
+  for (let i = 0; i < NB; i++) {
     const col = mix(COL.F, r() < 0.5 ? COL.K : COL.A, r() * 0.6);
-    glow.push(r() * BAND, g() * 0.013, r() * BAND, 0.03 + r() * 0.05, col[0], col[1], col[2], 0.012 + 0.02 * r());
+    glow.push(r() * BAND, g() * 0.013, r() * BAND, 0.03 + r() * 0.05, col[0], col[1], col[2], (0.012 + 0.02 * r()) * bk);
   }
   const patches = Array.from({ length: 160 }, () => [r() * BAND, g() * 0.006, r() * BAND, 0.01 + r() * 0.03, 0.4 + r()]);
   for (let i = 0; i < Math.round(n * 0.12); i++) {
@@ -216,8 +219,8 @@ export function start(box, { still = false } = {}) {
   if (!gl) throw new Error('no webgl2');
   box.appendChild(cv);
   const small = matchMedia('(max-width: 760px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
-  const G = build(small ? 50000 : 110000);
-  G.local = buildLocal(small ? 10000 : 24000); Object.assign(G, buildBand(small ? 18000 : 40000));
+  const G = build(small ? 40000 : 110000);
+  G.local = buildLocal(small ? 7000 : 24000); Object.assign(G, buildBand(small ? 13000 : 40000));
   const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
   const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
@@ -253,9 +256,9 @@ export function start(box, { still = false } = {}) {
   const st = { pos: [...HOME.pos], yaw: HOME.yaw, pitch: HOME.pitch, vel: 0 };
   const goal = { yaw: st.yaw, pitch: st.pitch };
   const DRIFT = 0.004;
-  let homing = false, dirty = true, w = 1, h = 1, dpr = 1, last = 0, idle = 9, push = 0;
+  let rs = 1, fAcc = 0, fN = 0, lastDraw = 0, homing = false, dirty = true, w = 1, h = 1, dpr = 1, last = 0, idle = 9, push = 0;
   const resize = () => {
-    dpr = Math.min(devicePixelRatio || 1, small ? 1.25 : 1.5);
+    dpr = Math.min(devicePixelRatio || 1, small ? 1 : 1.5) * rs;
     w = box.clientWidth; h = box.clientHeight;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); gl.viewport(0, 0, cv.width, cv.height); dirty = true;
   };
@@ -269,7 +272,7 @@ export function start(box, { still = false } = {}) {
     for (const q of PASSES) {
       if (q.mode === 1) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA); else gl.blendFunc(gl.ONE, gl.ONE);
       gl.uniform1i(U.mode, q.mode); gl.uniform1f(U.soft, q.soft); gl.uniform1f(U.expo, q.dens ? D[q.dens] : 1);
-      gl.uniform1f(U.maxPx, q.maxPx); gl.uniform1f(U.minPx, q.minPx); gl.uniform2f(U.wrap, q.wrap[0], q.wrap[1]); gl.uniform2f(U.nearF, q.near[0], q.near[1]);
+      gl.uniform1f(U.maxPx, small && q.maxPx > 100 ? 320 : q.maxPx); gl.uniform1f(U.minPx, q.minPx); gl.uniform2f(U.wrap, q.wrap[0], q.wrap[1]); gl.uniform2f(U.nearF, q.near[0], q.near[1]);
       gl.bindVertexArray(vaos[q.key].vao); gl.drawArrays(gl.POINTS, 0, vaos[q.key].n);
     }
   };
@@ -305,8 +308,20 @@ export function start(box, { still = false } = {}) {
     if (Math.abs(p[1]) > 0.7) { p[1] -= Math.sign(p[1]) * Math.min(Math.abs(p[1]) - 0.7, dt * 0.3); dirty = true; }
     if (rr > 2.3) { p[0] *= 2.3 / rr; p[2] *= 2.3 / rr; }
     p[1] = Math.max(-1, Math.min(1, p[1]));
-    if (dirty) { draw(); dirty = false; }
-    const busy = !still || Math.abs(st.vel) > 1e-4 || Math.abs(goal.yaw - st.yaw) > 1e-4 || Math.abs(goal.pitch - st.pitch) > 1e-4 || rr > 1.7 || Math.abs(p[1]) > 0.7 || homing;
+    // phones: at most ~30 frames a second, and a lower resolution if the frames come slowly
+    if (dirty && (!small || now - lastDraw > 30)) {
+      if (lastDraw && now - lastDraw < 250) {
+        fAcc += now - lastDraw; fN++;
+        if (fN >= 20) {
+          const avg = fAcc / fN; fAcc = fN = 0;
+          const want = small ? 45 : 24;
+          if (avg > want && rs > 0.55) { rs = Math.max(0.55, rs * 0.85); resize(); }
+          else if (avg < want * 0.6 && rs < 1) { rs = Math.min(1, rs / 0.85); resize(); }
+        }
+      }
+      lastDraw = now; draw(); dirty = false;
+    }
+    const busy = !still || Math.abs(st.vel) > 1e-4 || Math.abs(goal.yaw - st.yaw) > 1e-4 || Math.abs(goal.pitch - st.pitch) > 1e-4 || rr > 1.7 || Math.abs(p[1]) > 0.7 || homing || dirty;
     if (seen && !document.hidden && busy) raf = requestAnimationFrame(loop);
   };
   const kick = () => { if (seen && !raf) { last = 0; raf = requestAnimationFrame(loop); } };

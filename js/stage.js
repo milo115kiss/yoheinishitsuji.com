@@ -61,8 +61,10 @@
 
   const coarse = matchMedia('(pointer: coarse)').matches;
   const DPR = () => Math.min(window.devicePixelRatio || 1, 3);
-  const BASE = coarse ? 1280 : 1920;
-  const FLOOR = 0.75, SLOW = 36, FAST = 20;   // ms per frame
+  // phones and weak devices: a smaller drawing buffer, a lower floor, and at most ~30 frames a second (phones 2026-12-21)
+  const small = coarse || matchMedia('(max-width: 760px)').matches;
+  const BASE = small ? 720 : 1920;
+  const FLOOR = small ? 0.5 : 0.75, SLOW = small ? 45 : 36, FAST = small ? 28 : 20;   // ms per frame
   let scale = 1, cur = null, raf = 0, last = 0, acc = 0, n = 0, visible = !document.hidden;
 
   // each piece keeps the frame it was made in (most of the highlights are square); the screen
@@ -119,6 +121,7 @@
     raf = 0;
     if (!cur) return;
     if (hidden) { last = 0; return; }
+    if (small && last && now - last < 30) { if (!paused && visible) raf = requestAnimationFrame(frame); return; }
     const dt = last ? now - last : 16; last = now;
     cur.clock += Math.min(dt, 100) / 1000;
     adapt(dt);

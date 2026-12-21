@@ -397,7 +397,9 @@ void main(){
 }`;
   window.SHADER_WRAP = wrap;
   const VERT = '#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0,1);}';
-  const MAX = 2;
+  // phones and weak devices: one live canvas at a time, at a lower pixel ratio (phones 2026-12-21)
+  const small = matchMedia('(pointer: coarse)').matches || matchMedia('(max-width: 760px)').matches;
+  const MAX = small ? 1 : 2;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const all = [];
 
@@ -428,7 +430,7 @@ void main(){
     let scale = 1, acc = 0, n = 0;
     const s = { cv, ratio: 0, paused: false, running: false, raf: 0, clock: 0, last: 0 };
     const size = () => {
-      const k = Math.min(devicePixelRatio || 1, 2) * scale;
+      const k = Math.min(devicePixelRatio || 1, small ? 1.25 : 2) * scale;
       const W = Math.max(1, Math.round(cv.clientWidth * k)), H = Math.max(1, Math.round(cv.clientHeight * k));
       if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; gl.viewport(0, 0, W, H); }
     };
@@ -436,7 +438,7 @@ void main(){
       s.raf = 0;
       const dt = now - s.last;
       s.clock += Math.min(dt, 100) / 1000; s.last = now;
-      if (dt < 400) { acc += dt; n++; if (n >= 30) { const avg = acc / n; acc = n = 0; if (avg > 45 && scale > 0.75) scale = Math.max(0.75, scale * 0.9); else if (avg < 24 && scale < 1) scale = Math.min(1, scale / 0.9); } }
+      if (dt < 400) { acc += dt; n++; if (n >= 30) { const avg = acc / n; acc = n = 0; if (avg > 45 && scale > (small ? 0.5 : 0.75)) scale = Math.max(small ? 0.5 : 0.75, scale * 0.9); else if (avg < 24 && scale < 1) scale = Math.min(1, scale / 0.9); } }
       size();
       gl.uniform2f(uR, cv.width, cv.height); gl.uniform1f(uT, s.clock);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
