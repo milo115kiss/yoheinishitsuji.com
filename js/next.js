@@ -771,23 +771,27 @@
     const STEP = low ? 6 : (coarse ? 4 : 3);
     const VS = `#version 300 es
 precision highp float;
-in vec3 p; in vec3 c; in vec4 r;   // p: place (front view = the picture), c: colour, r: xyz a random direction, w 0..1
+in vec3 p; in vec3 c; in vec4 r; in vec4 k;   // p: place (front view = the picture), c: colour, r: xyz a random direction, w 0..1,
+                                              // k: xyz the centre of its frame or line, w what it is (0 the picture, 1 grey ground,
+                                              // 2 a letter, 3 the fill behind letters, 4 the far half of the globe)
 uniform vec2 Rot; uniform float Asp, Sz, B, T, Ps; uniform vec2 Pp; uniform vec4 Sh[3];
 out vec3 vc; out float va;
-vec3 turn(vec3 q) {
-  float cy = cos(Rot.x), sy = sin(Rot.x), cx = cos(Rot.y), sx = sin(Rot.y);
+vec3 turn(vec3 q, vec2 a) {
+  float cy = cos(a.x), sy = sin(a.x), cx = cos(a.y), sx = sin(a.y);
   q = vec3(cy * q.x + sy * q.z, q.y, -sy * q.x + cy * q.z);
   return vec3(q.x, cx * q.y - sx * q.z, sx * q.y + cx * q.z);
 }
 void main() {
-  vec3 q = turn(p);
+  float kind = k.w, tw = smoothstep(0.02, 0.22, abs(Rot.x) + abs(Rot.y));   // tw: how far it is turned from the front
+  // the frames and lines turn less than the rest, so their letters keep facing you
+  vec3 q = kind > 1.5 && kind < 3.5 ? turn(k.xyz, Rot) + turn(p - k.xyz, Rot * 0.4) : turn(p, Rot);
   float w = (${D.toFixed(1)} - q.z) / ${D.toFixed(1)};
   vec2 s = vec2(q.x / ${A.toFixed(4)}, q.y) / w;               // where it lands now (x, y in -1..1)
   vec2 sa = vec2(s.x * Asp, s.y);
   // a hand over it: the points nearby lift off toward you and spread
   vec2 dp = sa - vec2(Pp.x * Asp, Pp.y); float d = length(dp);
-  float k = Ps * smoothstep(0.32, 0.0, d);
-  vec3 off = (normalize(vec3(dp / max(d, 1e-3), 0.9) + r.xyz * 0.8)) * k * (0.25 + 0.35 * r.w);
+  float kk = Ps * smoothstep(0.32, 0.0, d);
+  vec3 off = (normalize(vec3(dp / max(d, 1e-3), 0.9) + r.xyz * 0.8)) * kk * (0.25 + 0.35 * r.w);
   // taps: a burst that flies out and falls back
   for (int i = 0; i < 3; i++) {
     float a = T - Sh[i].z; if (a < 0.0 || a > 3.0) continue;
@@ -803,7 +807,13 @@ void main() {
   w = (${D.toFixed(1)} - q.z) / ${D.toFixed(1)};
   gl_Position = vec4(q.x / ${A.toFixed(4)}, q.y, -q.z / 3.0 * w, w);
   gl_PointSize = Sz * (${D.toFixed(1)} - p.z) / ${D.toFixed(1)} / w * (1.0 + 0.6 * length(off));   // as large as the gap between points when at rest
-  vc = c; va = e3;
+  vc = c;
+  // turned: the grey ground dissolves (only the diagram floats in the dark), the fill behind the letters thins
+  // out and the letters light up; back at the front all of it is the picture again
+  if ((kind == 1.0 && r.w < tw * 1.02) || (kind == 3.0 && r.w < tw * 0.92)) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+  if (kind == 2.0) vc = mix(c, vec3(0.93, 0.99, 1.0), tw);
+  if (kind == 3.0) vc = c * (1.0 - 0.55 * tw);
+  va = e3;
 }`;
     const FS = `#version 300 es
 precision mediump float;
@@ -820,39 +830,59 @@ void main() { o = vec4(vc * (0.35 + 0.65 * va), 1.0); }`;
     const t0 = performance.now(), now = () => (performance.now() - t0) / 1000;
     const hint = f.querySelector('.hint'), oldHint = hint ? hint.textContent : '';
     // where each point sits in depth: the layers of the diagram, measured on the 1400 x 922 picture
-    const inBox = (x, y, x0, y0, x1, y1) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
-    function depth(x, y, R8, G8, B8) {
+    const inBox = (x, y, x0, y0, x1, y1) => x >= x0 && x <= x1 && y >= y0 && y <= y1, lum3 = (a, b, c) => (a + b + c) / 3;
+    const BOXES = [[551, 9, 849, 97], [551, 821, 849, 908], [12, 410, 305, 500], [1092, 410, 1385, 500],   // anasrava, all round
+      [306, 320, 1091, 409], [306, 410, 1091, 499], [306, 500, 1091, 590]];                                // karma & kilesa, sasrava, the three marks
+    const BOXZ = [-0.42, -0.42, -0.42, -0.42, 0.86, 1.02, 1.18];
+    // what a pixel is and how deep it sits: the layers of the diagram, measured on the 1400 x 922 picture
+    function layer(x, y, R8, G8, B8) {
       const lum = (R8 + G8 + B8) / 3, sat = Math.max(R8, G8, B8) - Math.min(R8, G8, B8), j = (Math.random() - .5) * 0.02;
-      if (inBox(x, y, 551, 9, 849, 97) || inBox(x, y, 551, 821, 849, 908) || inBox(x, y, 12, 410, 305, 500) || inBox(x, y, 1092, 410, 1385, 500)) return -0.42 + j;   // anasrava, all round, set back
-      if (inBox(x, y, 306, 320, 1091, 590)) return (y < 410 ? 0.86 : y < 500 ? 1.02 : 1.18) + j;   // the three lines, in front
+      for (let i = 0; i < BOXES.length; i++) {
+        const b = BOXES[i]; if (inBox(x, y, b[0], b[1], b[2], b[3])) return [BOXZ[i] + j, lum < 95 ? 2 : 3, i];
+      }
       const dr = Math.hypot(x - CX, y - CY) / R;
-      const white = lum > 150 && sat < 40 ? (lum - 150) / 105 : 0;
-      if (dr < 1) return RZ * Math.sqrt(1 - dr * dr) + 0.14 * white + j;   // the circle: a dome, its white relief raised
-      if (lum > 100 && sat < 30) return -0.2 + 0.4 * Math.min(1, (lum - 100) / 150) + j;   // the white wings beside it
-      return -0.95 + j * 4;   // the grey ground, far back
+      if (dr < 1) return [dome(dr, lum, sat) + j, 0, -1];   // the circle: a dome, its white relief raised
+      if (lum > 100 && sat < 30) return [-0.2 + 0.4 * Math.min(1, (lum - 100) / 150) + j, 0, -1];   // the white wings beside it
+      return [-0.95 + j * 4, 1, -1];   // the grey ground, far back
     }
+    const dome = (dr, lum, sat) => RZ * Math.sqrt(1 - dr * dr) + 0.14 * (lum > 150 && sat < 40 ? (lum - 150) / 105 : 0);
     function setup() {
       const o = document.createElement('canvas'); o.width = IW; o.height = IH;
       const oc = o.getContext('2d'); oc.drawImage(img, 0, 0, IW, IH);
       let px8; try { px8 = oc.getImageData(0, 0, IW, IH).data; } catch { return false; }
-      const cols = Math.floor(IW / STEP), rows = Math.floor(IH / STEP), cap = cols * rows * 3;
-      const P = new Float32Array(cap * 3), C = new Uint8Array(cap * 3), Rn = new Float32Array(cap * 4);
+      const cols = Math.floor(IW / STEP), rows = Math.floor(IH / STEP), cap = cols * rows * 4;
+      const P = new Float32Array(cap * 3), C = new Uint8Array(cap * 3), Rn = new Float32Array(cap * 4), K = new Float32Array(cap * 4);
+      const ctr = BOXES.map((b, i) => { const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, w = (D - BOXZ[i]) / D; return [(cx - CX) / U * w, -(cy - CY) / U * w, BOXZ[i]]; });
       let k = 0;
-      const add = (x, y, zz, r8, g8, b8) => {
+      const add = (x, y, zz, r8, g8, b8, kind, bi) => {
         const w = (D - zz) / D;
         P[k * 3] = (x - CX) / U * w; P[k * 3 + 1] = -(y - CY) / U * w; P[k * 3 + 2] = zz;
         C[k * 3] = r8; C[k * 3 + 1] = g8; C[k * 3 + 2] = b8;
         const a = Math.random() * 6.2832, b = Math.acos(Math.random() * 2 - 1);
         Rn[k * 4] = Math.sin(b) * Math.cos(a); Rn[k * 4 + 1] = Math.sin(b) * Math.sin(a); Rn[k * 4 + 2] = Math.cos(b); Rn[k * 4 + 3] = Math.random();
+        if (bi >= 0) { K[k * 4] = ctr[bi][0]; K[k * 4 + 1] = ctr[bi][1]; K[k * 4 + 2] = ctr[bi][2]; }
+        K[k * 4 + 3] = kind;
         k++;
       };
+      const at = (x, y) => { const q = ((Math.max(0, Math.min(IH - 1, y)) | 0) * IW + (Math.max(0, Math.min(IW - 1, x)) | 0)) * 4; return [px8[q], px8[q + 1], px8[q + 2]]; };
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-        const x = i * STEP + STEP / 2, y = j * STEP + STEP / 2, q = ((y | 0) * IW + (x | 0)) * 4;
-        const r8 = px8[q], g8 = px8[q + 1], b8 = px8[q + 2];
-        add(x, y, depth(x, y, r8, g8, b8), r8, g8, b8);
-        // the far half of the circle, so that it is a whole globe when turned (seen only from the side)
+        const x = i * STEP + STEP / 2, y = j * STEP + STEP / 2, [r8, g8, b8] = at(x, y);
+        const [zz, kind, bi] = layer(x, y, r8, g8, b8);
+        add(x, y, zz, r8, g8, b8, kind, bi);
         const dr = Math.hypot(x - CX, y - CY) / R;
-        if (dr < 1) { add(x, y, -RZ * Math.sqrt(1 - dr * dr) - 0.02, 72, 106, 111); add(x, y, -0.95 + (Math.random() - .5) * 0.04, 77, 77, 77); }   // and the grey ground behind it
+        if (dr < 1) {
+          // under the three lines the globe goes on: its pattern there, with the grey of the lines taken back out
+          if (bi >= 4) {
+            let [u8, v8, w8] = lum3(r8, g8, b8) < 95 ? at(x - 9, y) : [r8, g8, b8];
+            if (lum3(u8, v8, w8) < 95) [u8, v8, w8] = at(x, y < 455 ? 312 : 598);
+            const un = (v, g) => Math.max(0, Math.min(255, (v - 0.42 * g) / 0.58));
+            const ur = un(u8, 150), ug = un(v8, 147), ub = un(w8, 150);
+            add(x, y, dome(dr, lum3(ur, ug, ub), Math.max(ur, ug, ub) - Math.min(ur, ug, ub)), ur, ug, ub, 0, -1);
+          }
+          // the far half of the circle, so that it is a whole globe when turned, and the grey ground behind it
+          add(x, y, -RZ * Math.sqrt(1 - dr * dr) - 0.02, 72, 106, 111, 4, -1);
+          add(x, y, -0.95 + (Math.random() - .5) * 0.04, 77, 77, 77, 1, -1);
+        }
       }
       N = k;
       const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
@@ -860,7 +890,8 @@ void main() { o = vec4(vc * (0.35 + 0.65 * va), 1.0); }`;
         const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
         const l = gl.getAttribLocation(pr, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, type, norm, 0, 0);
       };
-      put('p', P, 3, gl.FLOAT, false); put('c', C, 3, gl.UNSIGNED_BYTE, true); put('r', Rn, 4, gl.FLOAT, false);
+      put('p', P.subarray(0, N * 3), 3, gl.FLOAT, false); put('c', C.subarray(0, N * 3), 3, gl.UNSIGNED_BYTE, true);
+      put('r', Rn.subarray(0, N * 4), 4, gl.FLOAT, false); put('k', K.subarray(0, N * 4), 4, gl.FLOAT, false);
       gl.useProgram(pr); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
       return true;
     }
