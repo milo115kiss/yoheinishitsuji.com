@@ -1299,3 +1299,15 @@ h1, h2, .hook, .who .big { text-wrap: balance; }
 .cosmos { width: 100%; margin: 2.4em 0; height: 80vh; height: 80svh; max-height: none; aspect-ratio: auto;
   border: 0; border-radius: 0; background: radial-gradient(ellipse at center, #0b0d1c 0%, #000 70%); }
 @media (max-width: 720px) { .cosmos { margin-left: 0; margin-right: 0; height: 70svh; } }
+
+/* galaxy 2026-12-21 */
+.cosmos { position: relative; background: #000; }
+.cosmos canvas { width: 100%; height: 100%; cursor: grab; }
+.cosmos canvas:active { cursor: grabbing; }
+.cosmos.fail { background: #000 url(../img/galaxy-still.webp) center / cover no-repeat; }
+.gx-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); font: 12px/1.4 var(--mono, ui-monospace, monospace);
+  letter-spacing: .04em; color: rgba(255, 255, 255, .5); pointer-events: none; white-space: nowrap; transition: opacity .4s; }
+.cosmos.exploring .gx-hint { color: rgba(255, 255, 255, .7); }
+.gx-close { position: absolute; top: 12px; right: 12px; display: none; padding: 6px 12px; border-radius: 999px; font-size: 12px;
+  color: #e8e8e8; background: rgba(0, 0, 0, .55); border: 1px solid rgba(255, 255, 255, .25); cursor: pointer; }
+@media (pointer: coarse) { .cosmos.exploring .gx-close { display: block; } }
