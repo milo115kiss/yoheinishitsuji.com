@@ -940,10 +940,10 @@
      that never fades, and from that spot the points lift, drift and settle again as the Earth (and back on the next tap).
      It turns slowly; drag sideways (or with a mouse, any way) to turn it. One WebGL draw of points; fewer points on a
      phone and fewer again on a weak one, which still moves. Reduced motion gets one still frame. ---------- */
-  const globeWave = fig => {
+  const globeStart = fig => {
     const cv = fig.querySelector('canvas'); if (!cv) return false;
     const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' });
-    if (!gl) { const hh = fig.querySelector('.hint'); if (hh) hh.textContent = 'GLDBG nogl ' + typeof WebGL2RenderingContext + ' ' + (cv.getContext('2d') ? '2d-ok' : '2d-no'); return false; }
+    if (!gl) return false;
     const VS = `#version 300 es
 precision highp float;
 in vec4 a;                 // xyz: direction on the sphere, w: 0..1 random (2..3 = air, 4..5 = a star)
@@ -1018,11 +1018,11 @@ precision mediump float;
 in vec3 col; in float al; out vec4 o;
 void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1.0) discard;
   float k = 1.0 - d * d; vec3 c = col / (1.0 + col * 0.5); o = vec4(pow(c, vec3(1.0 / 2.2)) * k, k * al); }`;
-    const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(x)); const hh = fig.querySelector('.hint'); if (hh) hh.textContent = 'GLDBG ' + (gl.getShaderInfoLog(x) || '').slice(0, 300); return null; } return x; };
+    const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(x)); return null; } return x; };
     const vs = sh(gl.VERTEX_SHADER, VS), fs = sh(gl.FRAGMENT_SHADER, FS);
     if (!vs || !fs) return false;
     const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { const hh = fig.querySelector('.hint'); if (hh) hh.textContent = 'GLDBG link ' + (gl.getProgramInfoLog(pr) || '').slice(0, 300); return false; }
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
     gl.useProgram(pr);
     const U = {}; ['Rm', 'Asp', 'T', 'Px', 'Mt', 'Mf', 'Mto', 'Mo', 'N', 'S', 'Tm', 'Te'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
 
@@ -1154,9 +1154,21 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
     fig.classList.add('globe');
     return true;
   };
+  // the globe's WebGL context is made only as the figure comes near, so the page holds one context fewer
+  // until then; where none can be made, the flat field of points takes its place
+  const globeWave = (fig, flat) => {
+    const cv = fig.querySelector('canvas');
+    if (!cv || !('WebGL2RenderingContext' in window) || !('IntersectionObserver' in window)) return false;
+    const io = new IntersectionObserver(es => {
+      if (!es[0].isIntersecting) return;
+      io.disconnect();
+      if (!globeStart(fig) && flat) flat(fig);
+    }, { rootMargin: '300px 0px' });
+    io.observe(cv);
+    return true;
+  };
 
-  document.querySelectorAll('[data-wave]').forEach(fig => {
-    if (globeWave(fig)) return;
+  const flatWave = fig => {
     const cv = fig.querySelector('canvas'), ctx = cv.getContext('2d');
     const nOut = fig.querySelector('[data-wv-n]');
     const CAP = 14, K = 0.065, OMEGA = 3.6, C = OMEGA / K;   // wave number per px, rad/s, so speed C px/s
@@ -1212,7 +1224,8 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
     let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { size(); kick(); }, 150); });
     size();
     if (reduce) { add(W * .3, H * .4); add(W * .68, H * .58); add(W * .5, H * .25); S.forEach(q => (q.t = 0)); draw(); }
-  });
+  };
+  document.querySelectorAll('[data-wave]').forEach(fig => { if (!globeWave(fig, flatWave)) flatWave(fig); });
 
   /* ---------- the phone menu: the three lines open a portal. A circle grows out of the
      button over the page, rings ripple outwards from it, and the destinations decode in
