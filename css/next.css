@@ -1442,3 +1442,8 @@ video.loop.on { opacity: 1; }
 .holo.dust.d3 .hz:active { cursor: grabbing; }
 .holo.dust.d3 .dust3 { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .4s; }
 .holo.dust.d3.dusting .dust3 { opacity: 1; }
+
+/* design 2026-12-21 b */
+html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
+.stage-off .proj .screen { -webkit-mask-image: radial-gradient(farthest-side at 50% 50%, #000 62%, transparent 100%); mask-image: radial-gradient(farthest-side at 50% 50%, #000 62%, transparent 100%); }
+.asks .ask-q .q::after { content: '\00a0\2192'; }
