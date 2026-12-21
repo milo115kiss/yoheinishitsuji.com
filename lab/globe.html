@@ -237,6 +237,14 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
   };
 
 const fig = document.querySelector('[data-wave]');
+const res = [];
+for (const [n, o] of [['none', undefined], ['lp-noalpha', { antialias: false, alpha: false, powerPreference: 'low-power' }], ['hp-alpha', { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' }], ['noalpha', { alpha: false }], ['lp', { powerPreference: 'low-power' }], ['noaa', { antialias: false }]]) {
+  const c = document.createElement('canvas'); let g = null; try { g = c.getContext('webgl2', o); } catch (e) { res.push(n + ':ERR'); continue; }
+  res.push(n + ':' + (g ? 'ok' : 'null'));
+  if (g) { const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); }
+}
+const c1 = document.createElement('canvas'); res.push('webgl1:' + (c1.getContext('webgl') ? 'ok' : 'null'));
+document.body.insertAdjacentHTML('beforeend', '<p id="probe">' + res.join(' | ') + '</p>');
 if (!globeWave(fig, () => {})) fig.querySelector('.hint').textContent = 'NOT CLAIMED';
 })();
 </script></body></html>
