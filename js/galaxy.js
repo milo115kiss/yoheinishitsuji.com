@@ -88,14 +88,14 @@ export function build(n = 110000, seed = 7) {
   }
   // unresolved light: large faint clouds that follow the same structure
   for (let i = 0; i < 9000; i++) {
-    let x, y, z, col;
-    if (r() < 0.10) { const R = 0.075; x = g() * R; y = g() * R * 0.6; z = g() * R; col = mix(COL.M, COL.K, r()); }
+    let x, y, z, col; const bul = r() < 0.10;
+    if (bul) { const R = 0.075; x = g() * R; y = g() * R * 0.6; z = g() * R; col = mix(COL.M, COL.K, r()); }
     else {
       const rad = diskR(), th = r() < 0.75 ? armAngle(rad, arm()) + g() * (0.22 + 0.1 * rad) : r() * Math.PI * 2;
       x = Math.cos(th) * rad; z = Math.sin(th) * rad; y = g() * 0.012 * (1 + rad);
       col = rad < 0.3 ? mix(COL.K, COL.F, rad / 0.3) : mix(COL.F, COL.B, Math.min(1, (rad - 0.3) / 0.6) * 0.6);
     }
-    const near = Math.hypot(x, z) < 0.2 ? 0.45 : 1; push(glow, x, y, z, 0.06 + r() * 0.08, col, (0.006 + 0.008 * r()) * near);
+    const hr = Math.hypot(x, z), u = Math.min(1, Math.max(0, (hr - 0.05) / 0.4)), near = bul ? 0.9 : 0.08 + 0.92 * u * u * (3 - 2 * u); push(glow, x, y, z, 0.06 + r() * 0.08, col, (0.006 + 0.008 * r()) * near);
   }
   // dust lanes on the inner (leading) edge of each arm
   for (let i = 0; i < Math.round(n * 0.20); i++) {
