@@ -367,9 +367,10 @@
   // the newest post on X (js/latest.js) goes first in the list, marked as new, and opens the theatre
   const thList = th && th.querySelector('.th-list');
   if (LATEST && thList && !thList.querySelector('[data-pick="latest"]')) {
-    const title = LATEST.title && LATEST.title !== 'untitled' ? LATEST.title : (ja ? '無題' : 'untitled');
     const n = [...LATEST.code].length, d = new Date(LATEST.date + 'T00:00:00');
     const day = isNaN(d) ? '' : ja ? `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日` : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    // posts are usually the code alone, so an untitled one goes by its date
+    const title = LATEST.title && LATEST.title !== 'untitled' ? LATEST.title : day || (ja ? '無題' : 'untitled');
     const li = document.createElement('li'), b = document.createElement('button');
     b.type = 'button'; b.className = 'latest'; b.dataset.pick = 'latest'; b.setAttribute('aria-pressed', 'false');
     b.dataset.new = ja ? '最新' : 'New';
