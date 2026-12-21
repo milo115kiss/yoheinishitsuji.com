@@ -22,7 +22,14 @@ TYPES = {  # ORCID work type -> short label shown after the venue
     'journal-article': '', 'conference-paper': 'Conference', 'conference-abstract': 'Abstract',
     'conference-poster': 'Poster', 'preprint': 'Preprint', 'book-chapter': 'Chapter', 'book': 'Book',
     'dissertation-thesis': 'Thesis', 'report': 'Report', 'patent': 'Patent', 'data-set': 'Data',
+    'conference-presentation': 'Talk', 'conference-output': 'Talk', 'lecture-speech': 'Talk',
 }
+SHOWN = 6  # newest works always in view; the rest open under "Show all"
+
+
+def venue(v):
+    # ORCID conference names often carry the dates and the city: keep the name only
+    return re.sub(r'\s+,', ',', v).split(', ')[0].strip(' ,')
 
 
 def fetch():
@@ -81,7 +88,7 @@ def works(data):
         m = val(s, 'publication-date', 'month', 'value') or '00'
         d = val(s, 'publication-date', 'day', 'value') or '00'
         out.append({'title': title, 'url': url, 'doi': doi, 'year': y,
-                    'venue': clean(val(s, 'journal-title', 'value')), 'type': s.get('type') or '',
+                    'venue': venue(clean(val(s, 'journal-title', 'value'))), 'type': s.get('type') or '',
                     'sort': f'{y or "0000"}-{m}-{d}'})
     out.sort(key=lambda w: (w['sort'], w['title']), reverse=True)
     return out[:LIMIT] if LIMIT else out
@@ -96,8 +103,12 @@ def render(items, lang):
             t = f'<a href="{html.escape(w["url"], quote=True)}" target="_blank" rel="noopener">{t}</a>'
         meta = ' · '.join(html.escape(b) for b in (w['venue'], TYPES.get(w['type'], ''), w['year']) if b)
         rows.append(f'  <li><span>{t}</span><span class="yr">{meta}</span></li>' if meta else f'  <li><span>{t}</span></li>')
-    return (f'{START}\n<ul class="awards papers">\n' + '\n'.join(rows) + '\n</ul>\n'
-            f'<p class="mono small">{note}</p>\n{END}')
+    out = f'{START}\n<ul class="awards papers">\n' + '\n'.join(rows[:SHOWN]) + '\n</ul>\n'
+    if len(rows) > SHOWN:
+        more = f'すべて表示（{len(rows)}件）' if lang == 'ja' else f'Show all {len(rows)} works'
+        out += (f'<details class="code papers-all"><summary>{more}</summary>\n<ul class="awards papers">\n'
+                + '\n'.join(rows[SHOWN:]) + '\n</ul>\n</details>\n')
+    return out + f'<p class="mono small">{note}</p>\n{END}'
 
 
 def update(path, block):
