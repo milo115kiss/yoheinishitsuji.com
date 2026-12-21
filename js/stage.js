@@ -30,7 +30,7 @@
       if (was && !hidden && api.kick) api.kick();
     } };
   window.Stage = api;
-  const gl = (!reduce && !saveData && canvas && wrap) ? canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' }) : null;
+  const gl = (!reduce && !saveData && !window.LOWPOWER && canvas && wrap) ? canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' }) : null;
   if (!gl) { root.classList.add('stage-off'); return; }
 
   const VERT = '#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0,1);}';
@@ -184,6 +184,8 @@
   addEventListener('resize', () => { size(); if (paused) frame(performance.now()); });
   api.ok = true;
   root.classList.add('stage-on');
+  // a phone found to be slow (low-power) stops the shader here and shows the stills instead
+  document.addEventListener('lowpower', () => { hidden = true; paused = true; if (raf) cancelAnimationFrame(raf); raf = 0; root.classList.remove('stage-on'); root.classList.add('stage-off'); });
   // compile the other pieces ahead, one at a time when the browser is idle, so switching is smooth
   if (document.querySelector('[data-theatre], .chapter')) {
     const todo = Object.keys(W);

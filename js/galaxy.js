@@ -219,8 +219,9 @@ export function start(box, { still = false } = {}) {
   if (!gl) throw new Error('no webgl2');
   box.appendChild(cv);
   const small = matchMedia('(max-width: 760px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
-  const G = build(small ? 40000 : 110000);
-  G.local = buildLocal(small ? 7000 : 24000); Object.assign(G, buildBand(small ? 13000 : 40000));
+  const low = !!globalThis.LOWPOWER;   // a weak phone: fewer stars and a lower resolution, the same view
+  const G = build(low ? 25000 : small ? 40000 : 110000);
+  G.local = buildLocal(low ? 5000 : small ? 7000 : 24000); Object.assign(G, buildBand(low ? 9000 : small ? 13000 : 40000));
   const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
   const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
@@ -258,7 +259,7 @@ export function start(box, { still = false } = {}) {
   const DRIFT = 0.004;
   let rs = 1, fAcc = 0, fN = 0, lastDraw = 0, homing = false, dirty = true, w = 1, h = 1, dpr = 1, last = 0, idle = 9, push = 0;
   const resize = () => {
-    dpr = Math.min(devicePixelRatio || 1, small ? 1 : 1.5) * rs;
+    dpr = Math.min(devicePixelRatio || 1, small ? (low ? 0.8 : 1) : 1.5) * rs;
     w = box.clientWidth; h = box.clientHeight;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); gl.viewport(0, 0, cv.width, cv.height); dirty = true;
   };

@@ -1,3 +1,29 @@
+/* low-power 2026-12-21: weak Android phones, or any touch device whose frames stay slow, take the light path:
+   the shaders give way to their stills and the costly blurs and endless animations stop. iPhones and computers are unchanged. */
+(() => {
+  const root = document.documentElement, nav = navigator, mem = nav.deviceMemory || 8, cores = nav.hardwareConcurrency || 8;
+  const coarse = matchMedia('(pointer: coarse)').matches, android = /Android/i.test(nav.userAgent);
+  let low = android && (mem <= 4 || cores <= 4);
+  try { if (localStorage.getItem('lowpower') === '1') low = true; } catch (_) {}
+  window.LOWPOWER = low; if (low) root.classList.add('low-power');
+  if (low || !coarse) return;
+  // a touch device whose frames keep coming slowly while it scrolls switches over, and remembers it
+  let last = 0, n = 0, slow = 0, windows = 0;
+  const f = t => {
+    if (last && !document.hidden) { const dt = t - last; if (dt < 500) { n++; if (dt > 45) slow++; } }
+    last = t;
+    if (n >= 90) {
+      if (slow / n > 0.5) {
+        window.LOWPOWER = true; root.classList.add('low-power');
+        try { localStorage.setItem('lowpower', '1'); } catch (_) {}
+        document.dispatchEvent(new Event('lowpower')); return;
+      }
+      n = slow = 0; if (++windows > 60) return;
+    }
+    requestAnimationFrame(f);
+  };
+  requestAnimationFrame(f);
+})();
 /* Live twigl "geekest (300 es)" pieces, run exactly as posted.
    The code shown on the page and its character count come from the same
    string that is compiled, so the number is always the real length.
@@ -405,7 +431,7 @@ void main(){
 
   function make(cv) {
     const w = WORKS[cv.dataset.shader];
-    if (!w || still) return null;
+    if (!w || still || window.LOWPOWER) return null;
     const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power', preserveDrawingBuffer: true });
     if (!gl) return null;
     const sh = (type, src) => {
@@ -489,4 +515,5 @@ void main(){
     if (s) { all.push(s); seen.observe(cv); }
   });
   document.addEventListener('visibilitychange', schedule);
+  document.addEventListener('lowpower', () => all.forEach(s => { s.paused = true; s.stop(); }));
 }

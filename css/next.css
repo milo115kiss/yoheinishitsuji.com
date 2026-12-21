@@ -1332,3 +1332,11 @@ h1, h2, .hook, .who .big { text-wrap: balance; }
 .gx-ctl button:hover { color: #fff; border-color: rgba(255, 255, 255, .45); }
 .gx-hint { max-width: 92%; white-space: normal; text-align: center; }
 .cosmos canvas { cursor: grab; }
+
+/* low-power 2026-12-21: weak phones get no glass blur, no blurred glow and no endless animations */
+.low-power *, .low-power *::before, .low-power *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.low-power .top.solid, .low-power .reader .toc { background: rgba(0, 0, 0, .88); }
+.low-power .screen .amb, .low-power .vdust { display: none !important; }
+.low-power .iay-text, .low-power .iay-text > span, .low-power .essay-body h2, .low-power .glitchy img.on, .low-power .tag::before,
+.low-power .now .dot, .low-power [style*="drift"] { animation: none !important; }
+.low-power .iamyou-still .iay-text > span { filter: none !important; }

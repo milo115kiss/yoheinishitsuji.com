@@ -160,7 +160,7 @@
   /* ---------- statements (.verse): dim grains, like the menu's, rise out of the words when the
      statement comes into view, then a slow trickle keeps drifting off them while it stays ---------- */
   const verseDust = [...document.querySelectorAll('.verse')];
-  if (verseDust.length && !reduce) verseDust.forEach(v => {
+  if (verseDust.length && !reduce && !window.LOWPOWER) verseDust.forEach(v => {
     const cv = document.createElement('canvas'); cv.className = 'vdust'; cv.setAttribute('aria-hidden', 'true'); v.prepend(cv);
     const cx = cv.getContext('2d'); let P = [], raf = 0, seen = false, W = 0, H = 0, lines = [], px = -1e4, py = -1e4, born = -1e9;
     const fit = () => {
@@ -215,7 +215,7 @@
       const e = sm(Math.min((r.bottom - vh * 0.02) / (vh * 0.6), (vh * 0.98 - r.top) / (vh * 0.6)));
       whoPhoto.style.opacity = (0.8 * e).toFixed(3);
       whoPhoto.style.transform = `translateY(${((1 - e) * 18).toFixed(1)}px)`;
-      whoPhoto.style.filter = `grayscale(${(1 - e).toFixed(2)}) brightness(${(0.7 + 0.3 * e).toFixed(2)})`;
+      if (!window.LOWPOWER) whoPhoto.style.filter = `grayscale(${(1 - e).toFixed(2)}) brightness(${(0.7 + 0.3 * e).toFixed(2)})`;
     };
     addEventListener('scroll', () => { if (!tk) tk = requestAnimationFrame(fadePhoto); }, { passive: true });
     addEventListener('resize', fadePhoto); fadePhoto();
