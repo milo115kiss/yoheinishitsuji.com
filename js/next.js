@@ -1078,3 +1078,15 @@
     el.addEventListener('touchstart', () => burst(el), { passive: true });
   });
 })();
+
+/* universe full width 2026-12-21: the essay column is off-centre, so the box is widened to the whole window from here */
+(() => {
+  const boxes = document.querySelectorAll('.cosmos');
+  if (!boxes.length) return;
+  const fit = () => boxes.forEach(b => {
+    b.style.marginLeft = '0px'; b.style.width = '';
+    const w = document.documentElement.clientWidth, l = b.getBoundingClientRect().left;
+    b.style.width = w + 'px'; b.style.marginLeft = (-l) + 'px';
+  });
+  fit(); addEventListener('resize', fit);
+})();
