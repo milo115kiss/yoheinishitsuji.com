@@ -1447,3 +1447,13 @@ video.loop.on { opacity: 1; }
 html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
 .stage-off .proj .screen { -webkit-mask-image: radial-gradient(farthest-side at 50% 50%, #000 62%, transparent 100%); mask-image: radial-gradient(farthest-side at 50% 50%, #000 62%, transparent 100%); }
 .asks .ask-q .q::after { content: '\00a0\2192'; }
+
+/* gaps 2026-12-21 */
+.stage-off .asks, .stage-off .pause { isolation: isolate; }
+.gapbg { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: center / cover no-repeat; opacity: .5;
+  -webkit-mask-image: radial-gradient(farthest-side at 50% 50%, #000 50%, transparent 100%); mask-image: radial-gradient(farthest-side at 50% 50%, #000 50%, transparent 100%); }
+.gapbg video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .6s; }
+.gapbg video.on { opacity: 1; }
+.pause .gapbg { opacity: .4; }
+/* Japanese: break lines between phrases, not inside a word (Chrome and Edge; others keep the usual breaks) */
+:lang(ja) p, :lang(ja) li, :lang(ja) figcaption { word-break: auto-phrase; }

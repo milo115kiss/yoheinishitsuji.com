@@ -585,6 +585,39 @@
         'Every piece here is a few hundred characters of my code. On most devices each one is computed live in your browser; on this one ' + (rec ? 'it plays as a short recording.' : 'it is shown as a still.'));
   };
   if (!S.ok) honestLede(); else document.addEventListener('lowpower', () => setTimeout(honestLede, 0), { once: true });
+  /* gap pictures 2026-12-21: where the live stage is off, the places where it would show a piece behind the page
+     (the short line after the works, and the five ways in) show that piece as a short recording, or a still */
+  const gapPics = () => {
+    if (root.dataset.gaps) return; root.dataset.gaps = '1';
+    const sd = navigator.connection && navigator.connection.saveData, rec = !reduce && !sd && root.dataset.loops === '1';
+    const keyOf = id => { const c = id && document.getElementById(id); return c ? c.dataset.proj : null; };
+    const base = (root.dataset.root || '') + 'img/loop/';
+    const make = (host, k) => {
+      if (!host || !k) return null;
+      const g = document.createElement('div'); g.className = 'gapbg'; g.setAttribute('aria-hidden', 'true'); host.prepend(g);
+      let v = null;
+      if (rec) {
+        v = document.createElement('video'); v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true; v.preload = 'none';
+        v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.disablePictureInPicture = true;
+        v.addEventListener('playing', () => v.classList.add('on')); v.addEventListener('error', () => { v.remove(); v = null; });
+        g.append(v);
+      }
+      const sync = () => { if (!v) return; if (g._in && !document.hidden) { const p = v.play(); if (p) p.catch(() => {}); } else if (!v.paused) v.pause(); };
+      const set = key => {
+        g.style.backgroundImage = still(key);
+        if (v && v._k !== key) { v._k = key; v.classList.remove('on'); v.poster = still(key).slice(4, -1); v.src = base + key + '.mp4'; sync(); }
+      };
+      set(k);
+      if ('IntersectionObserver' in window) new IntersectionObserver(es => { g._in = es[0].isIntersecting; sync(); }, { rootMargin: '120px 0px' }).observe(g);
+      document.addEventListener('visibilitychange', sync);
+      return set;
+    };
+    const asks = document.querySelector('.asks');
+    const setA = make(asks, keyOf((asks && asks.dataset.kind) || 'art'));
+    if (setA) new MutationObserver(() => { const k = keyOf(asks.dataset.kind); if (k) setA(k); }).observe(asks, { attributes: true, attributeFilter: ['data-kind'] });
+    make(document.querySelector('.pause'), keyOf('abhidharma'));
+  };
+  if (!S.ok) gapPics(); else document.addEventListener('lowpower', () => setTimeout(gapPics, 0), { once: true });
 
   /* ---------- without the live stage (reduced motion, Save-Data, no WebGL2): every screen shows
      its own piece as a still, and the chapters show theirs on the side away from the text ---------- */
