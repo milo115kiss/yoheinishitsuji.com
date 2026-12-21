@@ -238,21 +238,22 @@ export function start(box, { still = false } = {}) {
   const ja = document.documentElement.lang === 'ja';
   const touch = !matchMedia('(pointer: fine)').matches;
   const hint = document.createElement('div'); hint.className = 'gx-hint';
-  const close = document.createElement('button'); close.type = 'button'; close.className = 'gx-close'; close.textContent = ja ? '探索を終える' : 'Done';
   const full = document.createElement('button'); full.type = 'button'; full.className = 'gx-full'; full.textContent = ja ? '全画面' : 'Full screen';
-  box.append(hint, close);
+  const ctl = document.createElement('div'); ctl.className = 'gx-ctl';
+  const mk = (label, title) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = label; x.title = title; x.setAttribute('aria-label', title); ctl.append(x); return x; };
+  const bIn = mk('+', ja ? '奥へ進む' : 'Fly in'), bOut = mk('−', ja ? '手前へ引く' : 'Pull back'), bHome = mk('⟲', ja ? '最初の位置へ' : 'Back to the start');
+  box.append(hint, ctl);
   if (document.fullscreenEnabled && box.requestFullscreen) box.append(full);
   const say = () => {
-    hint.textContent = active
-      ? (touch ? (ja ? '指で見回す · ピンチで奥へ／手前へ · ダブルタップでその先へ' : 'Drag to look · pinch to go in or out · double-tap to fly there')
-               : (ja ? 'ドラッグで見回す · ダブルクリックでその先へ · Shift+ダブルクリックかスクロールで戻る · Escで終了' : 'Drag to look · double-click to fly there · Shift+double-click or scroll to pull back · Esc to stop'))
-      : (touch ? (ja ? 'タップかピンチで銀河の中へ' : 'Tap or pinch to step into the galaxy') : (ja ? 'ドラッグで見回す · ダブルクリックでその先へ' : 'Drag to look around · double-click to fly there'));
+    hint.textContent = touch
+      ? (ja ? '横になぞって見回す · ピンチで奥へ／手前へ · ダブルタップで奥へ' : 'Swipe sideways to look · pinch to go in or out · double-tap to fly in')
+      : (ja ? 'ドラッグで見回す · ダブルクリックかピンチで奥へ · Shift+ダブルクリックで引く' : 'Drag to look · double-click or pinch to fly in · Shift+double-click to pull back');
   };
 
   const st = { pos: [...HOME.pos], yaw: HOME.yaw, pitch: HOME.pitch, vel: 0 };
   const goal = { yaw: st.yaw, pitch: st.pitch };
   const DRIFT = 0.004;
-  let active = false, dirty = true, w = 1, h = 1, dpr = 1, last = 0, idle = 9, push = 0;
+  let homing = false, dirty = true, w = 1, h = 1, dpr = 1, last = 0, idle = 9, push = 0;
   const resize = () => {
     dpr = Math.min(devicePixelRatio || 1, small ? 1.25 : 1.5);
     w = box.clientWidth; h = box.clientHeight;
@@ -280,6 +281,11 @@ export function start(box, { still = false } = {}) {
     const k = 1 - Math.exp(-dt * 4);
     if (!still && !drag && idle > 2) goal.yaw += dt * 0.006;
     for (const key of ['yaw', 'pitch']) { const d = goal[key] - st[key]; if (Math.abs(d) > 1e-5) { st[key] += d * k; dirty = true; } }
+    if (homing) {
+      const m = 1 - Math.exp(-dt * 2.2), p0 = st.pos; let far = 0;
+      for (let i = 0; i < 3; i++) { p0[i] += (HOME.pos[i] - p0[i]) * m; far += Math.abs(HOME.pos[i] - p0[i]); }
+      st.vel = 0; push = 0; dirty = true; if (far < 1e-4) homing = false;
+    }
     // speed: what the visitor asked for, easing back to a slow drift
     const base = still ? 0 : DRIFT;
     st.vel += push; push = 0;
@@ -300,13 +306,11 @@ export function start(box, { still = false } = {}) {
     if (rr > 2.3) { p[0] *= 2.3 / rr; p[2] *= 2.3 / rr; }
     p[1] = Math.max(-1, Math.min(1, p[1]));
     if (dirty) { draw(); dirty = false; }
-    const busy = !still || Math.abs(st.vel) > 1e-4 || Math.abs(goal.yaw - st.yaw) > 1e-4 || Math.abs(goal.pitch - st.pitch) > 1e-4 || rr > 1.7 || Math.abs(p[1]) > 0.7;
+    const busy = !still || Math.abs(st.vel) > 1e-4 || Math.abs(goal.yaw - st.yaw) > 1e-4 || Math.abs(goal.pitch - st.pitch) > 1e-4 || rr > 1.7 || Math.abs(p[1]) > 0.7 || homing;
     if (seen && !document.hidden && busy) raf = requestAnimationFrame(loop);
   };
   const kick = () => { if (seen && !raf) { last = 0; raf = requestAnimationFrame(loop); } };
-  const travel = v => { if (v * st.vel < 0) st.vel = 0; push += v; idle = 0; kick(); };
-  const setActive = v => { active = v; box.classList.toggle('exploring', v); cv.style.touchAction = v ? 'none' : 'pan-y'; say(); };
-
+  const travel = v => { homing = false; if (v * st.vel < 0) st.vel = 0; push += v; idle = 0; kick(); };
   // the direction through a point on the screen
   const ray = (cx, cy) => {
     const rect = cv.getBoundingClientRect(), a = w / h, c = look(st.pos, st.yaw, st.pitch, a);
@@ -329,19 +333,28 @@ export function start(box, { still = false } = {}) {
     }
   };
 
-  let drag = null, pinch = null, lastTap = null;
+  let drag = null, pinch = null, lastTap = null, gScale = 1;
   const pts = new Map();
+  // one finger: vertical swipes stay with the page; sideways swipes look around
   cv.style.touchAction = 'pan-y';
   const fovPerPx = () => 1.15 / Math.max(240, h);
-  // Safari's own pinch zoom would take the gesture away from the galaxy
-  for (const ev of ['gesturestart', 'gesturechange']) cv.addEventListener(ev, e => e.preventDefault(), { passive: false });
-  cv.addEventListener('touchstart', e => { if (e.touches.length > 1) { e.preventDefault(); if (!active) setActive(true); } }, { passive: false });
-  cv.addEventListener('touchmove', e => { if (active || e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  // a trackpad pinch arrives as a wheel event with ctrlKey; a plain wheel or two-finger scroll is left to the page
+  cv.addEventListener('wheel', e => {
+    const fs = document.fullscreenElement === box;
+    if (!e.ctrlKey && !fs) return;
+    e.preventDefault(); if (gesturing) return; travel(-e.deltaY * (e.ctrlKey ? 0.004 : 0.00035));
+  }, { passive: false });
+  // Safari's own pinch events
+  let gesturing = false;
+  cv.addEventListener('gesturestart', e => { e.preventDefault(); gesturing = true; gScale = e.scale || 1; }, { passive: false });
+  cv.addEventListener('gestureend', () => { gesturing = false; });
+  cv.addEventListener('gesturechange', e => { e.preventDefault(); const s = e.scale || 1; travel((s - gScale) * 0.35); gScale = s; }, { passive: false });
+  cv.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  cv.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
   cv.addEventListener('pointerdown', e => {
     pts.set(e.pointerId, [e.clientX, e.clientY]);
-    if (e.pointerType !== 'mouse' && !active && pts.size < 2) return;
-    if (pts.size === 1) { drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: 0, t: e.timeStamp }; try { cv.setPointerCapture(e.pointerId); } catch (_) {} }
-    if (pts.size === 2) { if (!active) setActive(true); const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); drag = null; }
+    if (pts.size === 1) { drag = { x: e.clientX, y: e.clientY, moved: 0 }; if (e.pointerType === 'mouse') try { cv.setPointerCapture(e.pointerId); } catch (_) {} }
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); drag = null; }
   });
   cv.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId)) return;
@@ -353,43 +366,33 @@ export function start(box, { still = false } = {}) {
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
     const f = fovPerPx();
-    goal.yaw -= dx * f; goal.pitch = Math.max(-1.5, Math.min(1.5, goal.pitch + dy * f)); idle = 0; kick();
+    homing = false; goal.yaw -= dx * f; goal.pitch = Math.max(-1.5, Math.min(1.5, goal.pitch + dy * f)); idle = 0; kick();
   });
   const up = e => {
     const had = pts.has(e.pointerId); pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
-    if (had && e.type === 'pointerup' && pts.size === 0) {
-      const tap = !drag || drag.moved < 8;
-      if (tap && e.pointerType === 'mouse' && !active) setActive(true);
-      if (tap && e.pointerType !== 'mouse') {
-        // a second tap close in time and place flies there
-        if (active && lastTap && e.timeStamp - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) { fly(e.clientX, e.clientY, false); lastTap = null; }
-        else { if (!active) setActive(true); lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY }; }
-      }
+    if (had && e.type === 'pointerup' && pts.size === 0 && e.pointerType !== 'mouse' && (!drag || drag.moved < 8)) {
+      // a second tap close in time and place flies there
+      if (lastTap && e.timeStamp - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) { fly(e.clientX, e.clientY, false); lastTap = null; }
+      else lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
     }
     if (pts.size === 0) drag = null;
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('dblclick', e => { e.preventDefault(); if (!active) setActive(true); fly(e.clientX, e.clientY, e.shiftKey || e.altKey); });
-  cv.addEventListener('wheel', e => { if (!active) return; e.preventDefault(); travel(-e.deltaY * 0.00035); }, { passive: false });
-  addEventListener('keydown', e => {
-    if (!active) return;
-    if (e.key === 'Escape' && !document.fullscreenElement) setActive(false);
-    else if (e.key === 'ArrowUp' || e.key === 'w') { e.preventDefault(); travel(0.03); }
-    else if (e.key === 'ArrowDown' || e.key === 's') { e.preventDefault(); travel(-0.03); }
-  });
-  box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && active && !document.fullscreenElement) setActive(false); });
-  close.addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); setActive(false); });
+  cv.addEventListener('dblclick', e => { e.preventDefault(); fly(e.clientX, e.clientY, e.shiftKey || e.altKey); });
+  bIn.addEventListener('click', () => travel(0.2));
+  bOut.addEventListener('click', () => fly(0, 0, true));
+  bHome.addEventListener('click', () => { st.vel = 0; push = 0; goal.yaw = unwrap(HOME.yaw, goal.yaw); goal.pitch = HOME.pitch; homing = true; idle = 0; kick(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && document.fullscreenElement === box) document.exitFullscreen(); });
   full.addEventListener('click', () => {
     if (document.fullscreenElement) document.exitFullscreen();
-    else box.requestFullscreen().then(() => setActive(true)).catch(() => {});
+    else box.requestFullscreen().catch(() => {});
   });
   document.addEventListener('fullscreenchange', () => {
     const on = document.fullscreenElement === box;
     full.textContent = on ? (ja ? '全画面を閉じる' : 'Exit full screen') : (ja ? '全画面' : 'Full screen');
-    if (!on && active) setActive(false);
   });
 
-  new IntersectionObserver(es => { seen = es[0].isIntersecting; if (!seen && active && !document.fullscreenElement) setActive(false); kick(); }).observe(box);
+  new IntersectionObserver(es => { seen = es[0].isIntersecting; kick(); }).observe(box);
   document.addEventListener('visibilitychange', kick);
   new ResizeObserver(() => { resize(); draw(); }).observe(box);
   resize(); say(); draw(); box.classList.add('on');
