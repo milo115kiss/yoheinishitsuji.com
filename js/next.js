@@ -1040,7 +1040,9 @@ void main() {
     if (i >= N) break;
     float s = acos(clamp(dot(n, S[i].xyz), -1.0, 1.0)), age = T - S[i].w, reach = age * 0.42 - s;
     if (reach < 0.0) continue;
-    h += min(1.0, reach / 0.12) * sin(s * 15.0 - age * 6.3 + S[i].w * 7.0);
+    float hw = min(1.0, reach / 0.12) * sin(s * 15.0 - age * 6.3 + S[i].w * 7.0);
+    h += hw;
+    lift += 0.006 * hw * exp(-reach / 0.5);   // a gentle ripple in height only near the front; behind it the surface is smooth again
     front += max(0.0, 1.0 - reach / 0.1);
   }
   if (N > 0) h /= sqrt(float(N));
@@ -1049,7 +1051,8 @@ void main() {
   vec4 ce = textureLod(Te, uv, 0.0);
   vec3 ca = textureLod(Ta, uv, 0.0).rgb;
   float air = kind >= 1.0 ? 1.0 : 0.0;
-  float r = dot(wb, vec3(0.78 + 0.012 * (cm.r - 0.5), 0.88 + 0.01 * (ca.r - 0.5), 1.0 + 0.008 * ce.a)) + lift + 0.014 * h + air * (0.03 + 0.012 * rnd) * (e + 0.6 * wb.y);
+  // a clean round body: no relief; the surface shows its features by colour and light only
+  float r = dot(wb, vec3(0.78, 0.88, 1.0)) + lift + air * (0.018 + 0.006 * rnd) * (e + 0.6 * wb.y);
   vec3 wp = Rm * (nn * r), N3 = Rm * nn;
   float persp = 6.0 / (6.0 - wp.z);
   gl_Position = vec4(wp.x * Asp.x * persp, wp.y * Asp.y * persp, -wp.z * 0.2, 1.0);
@@ -1069,12 +1072,12 @@ void main() {
   vec3 mars = pow(ca, vec3(2.4)) * (smoothstep(-0.08, 0.3, lam) * 1.45 + 0.02);
   mars += vec3(0.8, 0.42, 0.22) * pow(1.0 - facing, 4.0) * 0.12 * smoothstep(-0.3, 0.4, lam);   // thin dusty air
   vec3 c = wb.x * moon + wb.y * mars + wb.z * earth;
-  c *= 1.0 + 0.3 * h; c += vec3(0.55, 0.85, 1.0) * min(front, 1.0) * 0.35;
+  c *= 1.0 + 0.16 * h; c += vec3(0.55, 0.85, 1.0) * min(front, 1.0) * 0.3;   // the waves stay as faint bands of light
   c += vec3(0.6, 0.8, 1.0) * sin(PI * q) * 0.12 * rnd;                   // a faint glow while a point is in the air
   al = 1.0;
   if (air > 0.5) { c = (vec3(0.35, 0.6, 1.0) * e + vec3(0.8, 0.5, 0.3) * 0.35 * wb.y) * pow(1.0 - facing, 3.0) * smoothstep(-0.4, 0.5, lam) * 0.9; al = 0.0; }   // the air only adds light
   col = c;
-  gl_PointSize = hidden ? 0.0 : Px * (0.85 + 0.35 * rnd + lift * 3.0) * persp;
+  gl_PointSize = hidden ? 0.0 : Px * (0.95 + 0.12 * rnd + max(lift, 0.0) * 3.0) * persp;
 }`;
     const FS = `#version 300 es
 precision mediump float;
@@ -1097,7 +1100,7 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
     const put = (x, y, z, w) => { data[k++] = x; data[k++] = y; data[k++] = z; data[k++] = w; };
     for (let i = 0; i < NS; i++) put(Math.random() * 2 - 1, Math.random() * 2 - 1, 0, 4 + Math.random() * 0.999);   // stars first, behind
     // evenly spread (a Fibonacci sphere), each point nudged a little so no regular pattern shows
-    const jit = 1.6 / Math.sqrt(NP);
+    const jit = 0.45 / Math.sqrt(NP);
     for (let i = 0; i < NP; i++) { const y = Math.max(-1, Math.min(1, 1 - 2 * (i + 0.5) / NP + (Math.random() - 0.5) * jit)), r = Math.sqrt(1 - y * y), t = G * i + (Math.random() - 0.5) * jit * 2 / Math.max(r, 0.05); put(Math.cos(t) * r, y, Math.sin(t) * r, Math.random() * 0.999); }
     for (let i = 0; i < NA; i++) { const y = 1 - 2 * (i + 0.5) / NA, r = Math.sqrt(1 - y * y), t = G * i * 1.7; put(Math.cos(t) * r, y, Math.sin(t) * r, 2 + Math.random() * 0.999); }
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
