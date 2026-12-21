@@ -452,6 +452,19 @@
         if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) show(idx + (dx < 0 ? 1 : -1), true);
       }, { passive: true });
     }
+    // code overlay 2026-12-21: a button on the picture lays the work's code over it, see-through; closed at first.
+    // The code follows the work shown; on phones it stops above the strip of thumbnails, and a sideways swipe still changes the work
+    const scrC = th.querySelector('[data-th-screen]'), srcC = th.querySelector('[data-th-src]');
+    if (scrC && srcC && !th.querySelector('.th-ov')) {
+      const ov = document.createElement('pre'); ov.className = 'th-ov'; ov.hidden = true; ov.setAttribute('aria-hidden', 'true');
+      const tg = document.createElement('button'); tg.type = 'button'; tg.className = 'th-ovb mono'; tg.setAttribute('aria-pressed', 'false');
+      const lab = o => { tg.textContent = o ? (ja ? '閉じる' : 'Hide') : '</> ' + (ja ? 'コード' : 'Code'); tg.setAttribute('aria-label', o ? (ja ? 'コードの重ね表示を閉じる' : 'Hide the code') : (ja ? '作品の上にコードを重ねる' : 'Show the code over the work')); };
+      const sync = () => { if (!ov.hidden) ov.textContent = srcC.textContent; };
+      new MutationObserver(sync).observe(srcC, { childList: true, characterData: true, subtree: true });
+      tg.addEventListener('click', e => { e.stopPropagation(); const o = ov.hidden; ov.hidden = !o; tg.setAttribute('aria-pressed', String(o)); scrC.classList.toggle('ov-on', o); lab(o); sync(); });
+      ['pointerdown', 'pointerup', 'click'].forEach(t => ov.addEventListener(t, e => e.stopPropagation()));
+      lab(false); scrC.append(ov, tg);
+    }
     show(0);
   }
 
