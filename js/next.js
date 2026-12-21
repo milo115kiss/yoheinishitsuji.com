@@ -573,6 +573,18 @@
     document.querySelectorAll('figure.shader > figcaption').forEach(c => { c.textContent = rec ? (ja ? '録画' : 'Recording') : (ja ? '静止画' : 'Still'); });
   };
   if (!S.ok) honest(); else document.addEventListener('lowpower', () => setTimeout(honest, 0), { once: true });
+  /* honest lede 2026-12-21: the opening line says the pieces are computed in your browser; where the live
+     stage is off it says what this device shows instead */
+  const honestLede = () => {
+    const p = document.querySelector('.lede'); if (!p || p.dataset.honest) return; p.dataset.honest = '1';
+    const rec = root.dataset.loops === '1';
+    p.textContent = p.textContent
+      .replace('ここにある作品は，どれも数百文字の僕のコードで，いまあなたのブラウザで計算されています．',
+        'ここにある作品は，どれも数百文字の僕のコードです．多くの端末ではあなたのブラウザでその場で計算されますが，この端末では' + (rec ? '短い録画で流しています．' : '静止画で表示しています．'))
+      .replace('Every piece here is a few hundred characters of my code, computed right now in your browser.',
+        'Every piece here is a few hundred characters of my code. On most devices each one is computed live in your browser; on this one ' + (rec ? 'it plays as a short recording.' : 'it is shown as a still.'));
+  };
+  if (!S.ok) honestLede(); else document.addEventListener('lowpower', () => setTimeout(honestLede, 0), { once: true });
 
   /* ---------- without the live stage (reduced motion, Save-Data, no WebGL2): every screen shows
      its own piece as a still, and the chapters show theirs on the side away from the text ---------- */
