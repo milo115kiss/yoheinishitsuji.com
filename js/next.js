@@ -381,6 +381,9 @@
     li.append(b); thList.prepend(li);
     const nowEl = document.querySelector('[data-now]'); if (nowEl) nowEl.dataset.t_latest = title;
   }
+  // works picker 2026-12-21: how many works there are, the newest included
+  { const pk = th && th.querySelector('[data-th-pick]'), nb = th ? th.querySelectorAll('[data-pick]').length : 0;
+    if (pk && nb) pk.textContent = ja ? `${nb}作品 · 選ぶと切り替わります` : `${nb} works · pick one to switch`; }
   if (th) {
     const btns = [...th.querySelectorAll('[data-pick]')];
     const q = s => th.querySelector(s);
