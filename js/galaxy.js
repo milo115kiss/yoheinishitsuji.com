@@ -1,21 +1,34 @@
-/* A spiral galaxy you can turn and travel into (philosophy page, replaces the old "universe").
-   No library: WebGL2 points. Stars, unresolved disk light, dust lanes and a far starfield are made
-   from a fixed seed, so every visit shows the same galaxy. Drag turns it; click (or tap) to explore,
-   then the wheel (or pinch) flies toward the point under the cursor. */
+/* A spiral galaxy seen from inside: you stand among its stars, the Milky Way
+   band wraps the sky, and moving forward makes the nearby stars drift past.
+   WebGL2 points, a fixed seed, no libraries. */
+
 export const VS = `#version 300 es
 precision highp float;
 in vec3 p; in float s; in vec4 c;
-uniform mat4 V, P; uniform float proj, dpr, expo, maxPx, minPx;
+uniform mat4 V, P; uniform vec3 cam; uniform vec2 nearF;
+uniform vec2 wrap; uniform float proj, dpr, expo, maxPx, minPx;
 out vec4 vc;
 void main(){
-  vec4 v = V * vec4(p, 1.0); gl_Position = P * v;
-  float z = max(-v.z, 1e-4);
+  vec3 w = p; float fade = 1.0;
+  if (s < 0.0) w = cam + p;
+  else if (wrap.x > 0.0) {
+    vec3 d = p - cam;
+    d.xz = mod(d.xz + 0.5 * wrap.x, wrap.x) - 0.5 * wrap.x;
+    if (wrap.y > 0.0) d.y = mod(d.y + 0.5 * wrap.y, wrap.y) - 0.5 * wrap.y;
+    w = cam + d;
+    float r = wrap.y > 0.0 ? length(d) : length(d.xz);
+    fade = 1.0 - smoothstep(0.3 * wrap.x, 0.5 * wrap.x, r);
+  }
+  vec4 v = V * vec4(w, 1.0); gl_Position = P * v;
+  float z = max(-v.z, 1e-5);
   float want = s > 0.0 ? s * proj / z : -s * dpr;
   float px = clamp(want, minPx * dpr, maxPx * dpr);
-  float a = c.a * expo * min(1.0, want / px);
-  a *= smoothstep(0.004, 0.04, z);
+  float a = c.a * expo * fade * min(1.0, want / px);
+  a *= smoothstep(nearF.x, nearF.y, z);
+  if (maxPx > 100.0) { float q = want / (dpr * 170.0); a /= 1.0 + q * q; }
   gl_PointSize = px; vc = vec4(c.rgb, a);
 }`;
+
 export const FS = `#version 300 es
 precision mediump float;
 in vec4 vc; uniform int mode; uniform float soft; out vec4 o;
@@ -48,7 +61,7 @@ export function build(n = 110000, seed = 7) {
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   const diskR = () => { for (;;) { const v = -0.42 * Math.log(1 - r()); if (v > 0.06 && v < 1.35) return v; } };
   const arm = () => { const t = r(); return t < 0.38 ? 0 : t < 0.76 ? 1 : t < 0.88 ? 0.5 : 1.5; };
-  const clumps = []; for (let k = 0; k < 900; k++) { const rad = diskR(); if (rad < 0.15) { k--; continue; } clumps.push([rad, armAngle(rad, arm()) + g() * 0.12]); }
+  const clumps = []; for (let k = 0; k < 900; k++) { const rad = diskR(); if (rad < 0.15) { k--; continue; } clumps.push([rad, armAngle(rad, arm()) + g() * 0.12, g() * 0.009, 0.3 + r()]); }
   const stars = [], glow = [], dust = [], far = [];
 
   // bulge: old, warm, a slightly flattened ball
@@ -92,7 +105,7 @@ export function build(n = 110000, seed = 7) {
     if (bul) { const R = 0.075; x = g() * R; y = g() * R * 0.6; z = g() * R; col = mix(COL.M, COL.K, r()); }
     else {
       const rad = diskR(), th = r() < 0.75 ? armAngle(rad, arm()) + g() * (0.22 + 0.1 * rad) : r() * Math.PI * 2;
-      x = Math.cos(th) * rad; z = Math.sin(th) * rad; y = g() * 0.012 * (1 + rad);
+      x = Math.cos(th) * rad; z = Math.sin(th) * rad; y = g() * 0.022 * (1 + rad);
       col = rad < 0.3 ? mix(COL.K, COL.F, rad / 0.3) : mix(COL.F, COL.B, Math.min(1, (rad - 0.3) / 0.6) * 0.6);
     }
     const hr = Math.hypot(x, z), u = Math.min(1, Math.max(0, (hr - 0.05) / 0.4)), near = bul ? 0.9 : 0.08 + 0.92 * u * u * (3 - 2 * u); push(glow, x, y, z, 0.06 + r() * 0.08, col, (0.006 + 0.008 * r()) * near);
@@ -101,7 +114,7 @@ export function build(n = 110000, seed = 7) {
   for (let i = 0; i < Math.round(n * 0.20); i++) {
     const c = clumps[Math.floor(r() * clumps.length)], rad = Math.abs(c[0] + g() * 0.05), th = c[1] - 0.14 + g() * 0.10;
     const x = Math.cos(th) * rad, z = Math.sin(th) * rad, fade = Math.min(1, Math.max(0, (rad - 0.12) / 0.15));
-    push(dust, x, g() * 0.005, z, 0.012 + r() * 0.03, [0, 0, 0], (0.02 + 0.05 * r() * r()) * fade);
+    push(dust, x, c[2] + g() * 0.005, z, 0.012 + r() * 0.03, [0, 0, 0], (0.02 + 0.05 * r() * r()) * fade * c[3]);
   }
   // the far starfield
   for (let i = 0; i < 6000; i++) {
@@ -117,25 +130,85 @@ export function build(n = 110000, seed = 7) {
   return { stars: f(stars), glow: f(glow), dust: f(dust), far: f(far) };
 }
 
+
+/* the stars around you: a box of stars that repeats in every direction, so there is always a near field to fly through */
+export const WRAP = 0.12;
+export function buildLocal(n = 24000, seed = 11) {
+  const { r } = rng(seed), out = [];
+  for (let i = 0; i < n; i++) {
+    const t = r(), col = t < 0.03 ? COL.B : t < 0.10 ? COL.A : t < 0.30 ? COL.F : t < 0.52 ? COL.G : t < 0.80 ? COL.K : COL.M;
+    const lum = r(), big = lum > 0.985 ? 3.2 : lum > 0.9 ? 1.7 : 1;
+    out.push(r() * WRAP, r() * WRAP, r() * WRAP, 0.00009 * big * (0.6 + r() * 0.8), col[0], col[1], col[2], (0.55 + 0.9 * r() * r()) * (t < 0.1 ? 1.4 : 1));
+  }
+  return new Float32Array(out);
+}
+
+/* the disk around you: stars, soft light and dust in a slab that repeats sideways,
+   so the band of the galaxy runs all the way round the sky wherever you go */
+export const BAND = 0.6;
+export function buildBand(n = 40000, seed = 23) {
+  const { r, g } = rng(seed), stars = [], glow = [], dust = [];
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  for (let i = 0; i < n; i++) {
+    const t = r(), col = t < 0.08 ? COL.B : t < 0.2 ? COL.A : t < 0.45 ? COL.F : t < 0.7 ? COL.G : COL.K;
+    stars.push(r() * BAND, g() * 0.016, r() * BAND, 0.0005 + r() * 0.0007, col[0], col[1], col[2], 0.35 + 0.8 * r() * r());
+  }
+  for (let i = 0; i < 3500; i++) {
+    const col = mix(COL.F, r() < 0.5 ? COL.K : COL.A, r() * 0.6);
+    glow.push(r() * BAND, g() * 0.013, r() * BAND, 0.03 + r() * 0.05, col[0], col[1], col[2], 0.012 + 0.02 * r());
+  }
+  const patches = Array.from({ length: 160 }, () => [r() * BAND, g() * 0.006, r() * BAND, 0.01 + r() * 0.03, 0.4 + r()]);
+  for (let i = 0; i < Math.round(n * 0.12); i++) {
+    const c = patches[Math.floor(r() * patches.length)];
+    dust.push(c[0] + g() * c[3], c[1] + g() * 0.004, c[2] + g() * c[3], 0.006 + r() * 0.016, 0, 0, 0, (0.03 + 0.06 * r() * r()) * c[4]);
+  }
+  const f = a => new Float32Array(a);
+  return { bandStars: f(stars), bandGlow: f(glow), bandDust: f(dust) };
+}
+export function bandDensity(x, y, z) { return Math.min(1, Math.exp(-(Math.hypot(x, z) - 0.75) / 0.45)); }
+/* the galaxy's own dust lanes stack up when you look along the plane from inside it, so they are lighter there */
+export function dustDensity(x, y, z) { return 0.4 + 0.6 * Math.min(1, Math.abs(y) / 0.08); }
+
+/* how thick the near field is where you are: full in the disk, thinning above it and far out */
+export function localDensity(x, y, z) {
+  const rad = Math.hypot(x, z), hgt = 0.02 + 0.02 * rad;
+  return Math.exp(-(y * y) / (2 * hgt * hgt)) * Math.min(1, Math.exp(-(rad - 0.7) / 0.5)) * 0.9 + 0.06;
+}
+
 /* draw settings shared with the offline renderer */
 export const PASSES = [
-  { key: 'far', mode: 0, soft: 3.0, minPx: 1.0, maxPx: 2.4, expo: 1.0 },
-  { key: 'glow', mode: 0, soft: 2.0, minPx: 2.0, maxPx: 420, expo: 1.0 },
-  { key: 'stars', mode: 0, soft: 3.5, minPx: 1.0, maxPx: 3.2, expo: 1.0 },
-  { key: 'dust', mode: 1, soft: 1.6, minPx: 1.5, maxPx: 420, expo: 1.0 }
+  { key: 'far', mode: 0, soft: 3.0, minPx: 1.0, maxPx: 2.4, near: [0, 0], wrap: [0, 0] },
+  { key: 'glow', mode: 0, soft: 2.0, minPx: 2.0, maxPx: 900, near: [0.02, 0.1], wrap: [0, 0] },
+  { key: 'bandGlow', mode: 0, soft: 2.0, minPx: 2.0, maxPx: 900, near: [0.01, 0.05], wrap: [BAND, 0], dens: 'band' },
+  { key: 'stars', mode: 0, soft: 3.5, minPx: 1.0, maxPx: 3.2, near: [0.002, 0.012], wrap: [0, 0] },
+  { key: 'bandStars', mode: 0, soft: 3.4, minPx: 1.0, maxPx: 3.0, near: [0.002, 0.008], wrap: [BAND, 0], dens: 'band' },
+  { key: 'local', mode: 0, soft: 3.2, minPx: 1.0, maxPx: 4.5, near: [0.0006, 0.002], wrap: [WRAP, WRAP], dens: 'local' },
+  { key: 'dust', mode: 1, soft: 1.6, minPx: 1.5, maxPx: 900, near: [0.01, 0.06], wrap: [0, 0], dens: 'dust' },
+  { key: 'bandDust', mode: 1, soft: 1.6, minPx: 1.5, maxPx: 900, near: [0.006, 0.03], wrap: [BAND, 0], dens: 'band' }
 ];
 
-export function camera(yaw, pitch, dist, tx, ty, tz, aspect, fov = 0.95) {
-  const cp = Math.cos(pitch), ex = tx + dist * cp * Math.sin(yaw), ey = ty + dist * Math.sin(pitch), ez = tz + dist * cp * Math.cos(yaw);
-  let fx = tx - ex, fy = ty - ey, fz = tz - ez; const fl = Math.hypot(fx, fy, fz); fx /= fl; fy /= fl; fz /= fl;
-  let sx = fy * 0 - fz * 1, sy = fz * 0 - fx * 0, sz = fx * 1 - fy * 0; const sl = Math.hypot(sx, sy, sz) || 1; sx /= sl; sy /= sl; sz /= sl;
-  const ux = sy * fz - sz * fy, uy = sz * fx - sx * fz, uz = sx * fy - sy * fx;
+/* the head is tilted a little, so the band of the galaxy crosses the view on a slant */
+export const ROLL = -0.32;
+
+/* a camera that stands at pos and looks along yaw / pitch */
+export function look(pos, yaw, pitch, aspect, fov = 1.15, roll = aspect < 1 ? ROLL * 3.2 : ROLL) {
+  const cp = Math.cos(pitch), fx = cp * Math.sin(yaw), fy = Math.sin(pitch), fz = -cp * Math.cos(yaw);
+  let sx = -fz, sy = 0, sz = fx; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl;
+  let ux = sy * fz - sz * fy, uy = sz * fx - sx * fz, uz = sx * fy - sy * fx;
+  { const cr = Math.cos(roll), sr = Math.sin(roll), a = [sx, sy, sz], b = [ux, uy, uz];
+    [sx, sy, sz] = a.map((v, i) => v * cr + b[i] * sr); [ux, uy, uz] = b.map((v, i) => v * cr - a[i] * sr); }
+  const [ex, ey, ez] = pos;
   const V = new Float32Array([sx, ux, -fx, 0, sy, uy, -fy, 0, sz, uz, -fz, 0,
     -(sx * ex + sy * ey + sz * ez), -(ux * ex + uy * ey + uz * ez), fx * ex + fy * ey + fz * ez, 1]);
-  const near = 0.002, far = 200, t = 1 / Math.tan(fov / 2);
+  const vf = aspect < 1 ? 2 * Math.atan(Math.tan(fov / 2) / Math.max(0.5, aspect) * 0.8) : fov;
+  const near = 0.0003, far = 200, t = 1 / Math.tan(vf / 2);
   const P = new Float32Array([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]);
-  return { V, P, eye: [ex, ey, ez], f: [fx, fy, fz], s: [sx, sy, sz], u: [ux, uy, uz], t };
+  return { V, P, t, f: [fx, fy, fz] };
 }
+
+/* where you begin: in the disk, between two arms, looking toward the glow of the centre */
+export const HOME = { pos: [0.5, 0.003, 0.34], yaw: 0, pitch: -0.04 };
+HOME.yaw = Math.atan2(-HOME.pos[0], HOME.pos[2]) + 0.35;
 
 export function start(box, { still = false } = {}) {
   const cv = document.createElement('canvas');
@@ -144,14 +217,15 @@ export function start(box, { still = false } = {}) {
   box.appendChild(cv);
   const small = matchMedia('(max-width: 760px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
   const G = build(small ? 50000 : 110000);
+  G.local = buildLocal(small ? 10000 : 24000); Object.assign(G, buildBand(small ? 18000 : 40000));
   const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
   const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
   gl.useProgram(prog);
-  const U = {}; ['V', 'P', 'proj', 'dpr', 'expo', 'maxPx', 'minPx', 'mode', 'soft'].forEach(k => U[k] = gl.getUniformLocation(prog, k));
+  const U = {}; ['V', 'P', 'cam', 'nearF', 'proj', 'dpr', 'expo', 'maxPx', 'minPx', 'wrap', 'mode', 'soft'].forEach(k => U[k] = gl.getUniformLocation(prog, k));
   const L = { p: gl.getAttribLocation(prog, 'p'), s: gl.getAttribLocation(prog, 's'), c: gl.getAttribLocation(prog, 'c') };
   const vaos = {};
-  for (const k of ['far', 'glow', 'stars', 'dust']) {
+  for (const k of Object.keys(G)) {
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, G[k], gl.STATIC_DRAW);
     gl.enableVertexAttribArray(L.p); gl.vertexAttribPointer(L.p, 3, gl.FLOAT, false, 32, 0);
@@ -165,30 +239,35 @@ export function start(box, { still = false } = {}) {
   const touch = !matchMedia('(pointer: fine)').matches;
   const hint = document.createElement('div'); hint.className = 'gx-hint';
   const close = document.createElement('button'); close.type = 'button'; close.className = 'gx-close'; close.textContent = ja ? '探索を終える' : 'Done';
+  const full = document.createElement('button'); full.type = 'button'; full.className = 'gx-full'; full.textContent = ja ? '全画面' : 'Full screen';
   box.append(hint, close);
+  if (document.fullscreenEnabled && box.requestFullscreen) box.append(full);
   const say = () => {
     hint.textContent = active
-      ? (touch ? (ja ? '指で回す · ピンチで近づく' : 'Drag to turn · pinch to travel') : (ja ? 'ドラッグで回す · スクロールで近づく · Escで終了' : 'Drag to turn · scroll to travel · Esc to stop'))
-      : (touch ? (ja ? 'タップして銀河を旅する' : 'Tap to travel the galaxy') : (ja ? 'ドラッグで回す · クリックしてスクロールで旅する' : 'Drag to turn · click, then scroll to travel'));
+      ? (touch ? (ja ? '指で見回す · ピンチで進む' : 'Drag to look around · pinch to travel') : (ja ? 'ドラッグで見回す · スクロールで進む · Escで終了' : 'Drag to look around · scroll to travel · Esc to stop'))
+      : (touch ? (ja ? 'タップして銀河の中へ' : 'Tap to step into the galaxy') : (ja ? 'ドラッグで見回す · クリックしてスクロールで進む' : 'Drag to look around · click, then scroll to travel'));
   };
 
-  const st = { yaw: 0.7, pitch: 0.55, dist: 1.5, tx: 0, ty: 0, tz: 0 };
-  const goal = { ...st };
-  let first = true, active = false, dirty = true, w = 1, h = 1, dpr = 1, last = 0, idle = 0, cam;
+  const st = { pos: [...HOME.pos], yaw: HOME.yaw, pitch: HOME.pitch, vel: 0 };
+  const goal = { yaw: st.yaw, pitch: st.pitch };
+  const DRIFT = 0.004;
+  let active = false, dirty = true, w = 1, h = 1, dpr = 1, last = 0, idle = 9, push = 0;
   const resize = () => {
     dpr = Math.min(devicePixelRatio || 1, small ? 1.25 : 1.5);
     w = box.clientWidth; h = box.clientHeight;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); gl.viewport(0, 0, cv.width, cv.height); dirty = true;
-    if (first) { first = false; if (w / h < 1) st.dist = goal.dist = Math.min(2.6, 1.5 / Math.max(0.55, w / h) * 0.75); }
   };
   const draw = () => {
-    cam = camera(st.yaw, st.pitch, st.dist, st.tx, st.ty, st.tz, w / h);
+    const c = look(st.pos, st.yaw, st.pitch, w / h);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.uniformMatrix4fv(U.V, false, cam.V); gl.uniformMatrix4fv(U.P, false, cam.P);
-    gl.uniform1f(U.proj, cv.height / 2 * cam.t); gl.uniform1f(U.dpr, dpr);
+    gl.uniformMatrix4fv(U.V, false, c.V); gl.uniformMatrix4fv(U.P, false, c.P);
+    gl.uniform3f(U.cam, st.pos[0], st.pos[1], st.pos[2]);
+    gl.uniform1f(U.proj, cv.height / 2 * c.t); gl.uniform1f(U.dpr, dpr);
+    const D = { local: localDensity(...st.pos), band: bandDensity(...st.pos), dust: dustDensity(...st.pos) };
     for (const q of PASSES) {
       if (q.mode === 1) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA); else gl.blendFunc(gl.ONE, gl.ONE);
-      gl.uniform1i(U.mode, q.mode); gl.uniform1f(U.soft, q.soft); gl.uniform1f(U.expo, q.expo); gl.uniform1f(U.maxPx, q.maxPx); gl.uniform1f(U.minPx, q.minPx);
+      gl.uniform1i(U.mode, q.mode); gl.uniform1f(U.soft, q.soft); gl.uniform1f(U.expo, q.dens ? D[q.dens] : 1);
+      gl.uniform1f(U.maxPx, q.maxPx); gl.uniform1f(U.minPx, q.minPx); gl.uniform2f(U.wrap, q.wrap[0], q.wrap[1]); gl.uniform2f(U.nearF, q.near[0], q.near[1]);
       gl.bindVertexArray(vaos[q.key].vao); gl.drawArrays(gl.POINTS, 0, vaos[q.key].n);
     }
   };
@@ -196,43 +275,34 @@ export function start(box, { still = false } = {}) {
   const loop = now => {
     raf = 0;
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016); last = now;
-    if (!still && !drag && (idle += dt) > 1.5) goal.yaw += dt * 0.035;
-    const k = 1 - Math.exp(-dt * 6);
-    for (const key of ['yaw', 'pitch', 'dist', 'tx', 'ty', 'tz']) {
-      const d = goal[key] - st[key];
-      if (Math.abs(d) > 1e-5) { st[key] += still ? d : d * k; dirty = true; }
+    idle += dt;
+    const k = 1 - Math.exp(-dt * 7);
+    if (!still && !drag && idle > 2) goal.yaw += dt * 0.006;
+    for (const key of ['yaw', 'pitch']) { const d = goal[key] - st[key]; if (Math.abs(d) > 1e-5) { st[key] += d * k; dirty = true; } }
+    // speed: what the visitor asked for, easing back to a slow drift
+    const base = still ? 0 : DRIFT;
+    st.vel += push; push = 0;
+    st.vel = Math.max(-0.3, Math.min(0.3, st.vel));
+    st.vel += (base - st.vel) * (1 - Math.exp(-dt * 0.9));
+    if (Math.abs(st.vel) > 1e-5) {
+      const c = Math.cos(st.pitch), p = st.pos;
+      p[0] += c * Math.sin(st.yaw) * st.vel * dt; p[1] += Math.sin(st.pitch) * st.vel * dt; p[2] += -c * Math.cos(st.yaw) * st.vel * dt;
+      const rr = Math.hypot(p[0], p[2]); if (rr > 2.2) { p[0] *= 2.2 / rr; p[2] *= 2.2 / rr; }
+      p[1] = Math.max(-0.9, Math.min(0.9, p[1]));
+      dirty = true;
     }
     if (dirty) { draw(); dirty = false; }
-    if (seen && !document.hidden && (!still || moving())) raf = requestAnimationFrame(loop);
+    const busy = !still || Math.abs(st.vel) > 1e-4 || Math.abs(goal.yaw - st.yaw) > 1e-4 || Math.abs(goal.pitch - st.pitch) > 1e-4;
+    if (seen && !document.hidden && busy) raf = requestAnimationFrame(loop);
   };
-  const moving = () => ['yaw', 'pitch', 'dist', 'tx', 'ty', 'tz'].some(k => Math.abs(goal[k] - st[k]) > 1e-4);
   const kick = () => { if (seen && !raf) { last = 0; raf = requestAnimationFrame(loop); } };
-
-  // a ray through the screen point, met with the galaxy's plane (y = 0)
-  const hit = (cx, cy) => {
-    const rect = cv.getBoundingClientRect();
-    const nx = ((cx - rect.left) / rect.width) * 2 - 1, ny = 1 - ((cy - rect.top) / rect.height) * 2;
-    const c = cam || camera(st.yaw, st.pitch, st.dist, st.tx, st.ty, st.tz, w / h);
-    const a = w / h, dx = c.f[0] + (nx * a / c.t) * c.s[0] + (ny / c.t) * c.u[0], dy = c.f[1] + (nx * a / c.t) * c.s[1] + (ny / c.t) * c.u[1], dz = c.f[2] + (nx * a / c.t) * c.s[2] + (ny / c.t) * c.u[2];
-    if (Math.abs(dy) < 1e-4) return null;
-    const t = -c.eye[1] / dy; if (t <= 0) return null;
-    return [c.eye[0] + dx * t, 0, c.eye[2] + dz * t];
-  };
-  const zoom = (factor, cx, cy) => {
-    const nd = Math.min(4.5, Math.max(0.06, goal.dist * factor));
-    const p = factor < 1 && cx != null ? hit(cx, cy) : null;
-    if (p) {
-      const m = 1 - nd / goal.dist;
-      goal.tx += (p[0] - goal.tx) * m; goal.tz += (p[2] - goal.tz) * m;
-      const rr = Math.hypot(goal.tx, goal.tz); if (rr > 1.2) { goal.tx *= 1.2 / rr; goal.tz *= 1.2 / rr; }
-    } else if (factor > 1) { const m = Math.min(1, (nd - goal.dist) / 3); goal.tx *= 1 - m; goal.tz *= 1 - m; }
-    goal.dist = nd; idle = 0; kick();
-  };
+  const travel = v => { push += v; idle = 0; kick(); };
   const setActive = v => { active = v; box.classList.toggle('exploring', v); cv.style.touchAction = v ? 'none' : 'pan-y'; say(); };
 
   let drag = null, pinch = null;
   const pts = new Map();
   cv.style.touchAction = 'pan-y';
+  const fovPerPx = () => 1.15 / Math.max(240, h);
   cv.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'mouse' && !active) return;
     pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -244,11 +314,12 @@ export function start(box, { still = false } = {}) {
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pinch && pts.size === 2) {
       const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      zoom(pinch / d, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d; return;
+      travel((d - pinch) * 0.0012); pinch = d; return;
     }
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
-    goal.yaw -= dx * 0.005; goal.pitch = Math.max(-1.45, Math.min(1.45, goal.pitch + dy * 0.004)); idle = 0; kick();
+    const f = fovPerPx();
+    goal.yaw -= dx * f; goal.pitch = Math.max(-1.5, Math.min(1.5, goal.pitch + dy * f)); idle = 0; kick();
   });
   const up = e => {
     pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
@@ -257,13 +328,26 @@ export function start(box, { still = false } = {}) {
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('click', e => { if (e.pointerType !== 'mouse' && !active) setActive(true); });
-  cv.addEventListener('wheel', e => { if (!active) return; e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012), e.clientX, e.clientY); }, { passive: false });
-  cv.addEventListener('dblclick', e => { if (active) zoom(0.55, e.clientX, e.clientY); });
-  box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && active) setActive(false); });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && active) setActive(false); });
-  close.addEventListener('click', () => setActive(false));
+  cv.addEventListener('wheel', e => { if (!active) return; e.preventDefault(); travel(-e.deltaY * 0.00035); }, { passive: false });
+  addEventListener('keydown', e => {
+    if (!active) return;
+    if (e.key === 'Escape' && !document.fullscreenElement) setActive(false);
+    else if (e.key === 'ArrowUp' || e.key === 'w') { e.preventDefault(); travel(0.03); }
+    else if (e.key === 'ArrowDown' || e.key === 's') { e.preventDefault(); travel(-0.03); }
+  });
+  box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && active && !document.fullscreenElement) setActive(false); });
+  close.addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); setActive(false); });
+  full.addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else box.requestFullscreen().then(() => setActive(true)).catch(() => {});
+  });
+  document.addEventListener('fullscreenchange', () => {
+    const on = document.fullscreenElement === box;
+    full.textContent = on ? (ja ? '全画面を閉じる' : 'Exit full screen') : (ja ? '全画面' : 'Full screen');
+    if (!on && active) setActive(false);
+  });
 
-  new IntersectionObserver(es => { seen = es[0].isIntersecting; if (!seen && active) setActive(false); kick(); }).observe(box);
+  new IntersectionObserver(es => { seen = es[0].isIntersecting; if (!seen && active && !document.fullscreenElement) setActive(false); kick(); }).observe(box);
   document.addEventListener('visibilitychange', kick);
   new ResizeObserver(() => { resize(); draw(); }).observe(box);
   resize(); say(); draw(); box.classList.add('on');
