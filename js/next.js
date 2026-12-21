@@ -487,6 +487,19 @@
     }
   });
 
+  /* ---------- podcast: Spotify's player loads only when asked (desktop 2026-12-21) ---------- */
+  document.querySelectorAll('iframe.spot').forEach(f => {
+    const src = f.getAttribute('src'); if (!src) return;
+    const t = (f.title || '').replace(/\s*\(Spotify\)\s*$/, '');
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'spot spot-ph';
+    b.setAttribute('aria-label', (ja ? 'Spotifyのプレーヤーを開く：' : 'Open the Spotify player: ') + t);
+    b.innerHTML = '<span class="spot-i" aria-hidden="true"></span><span class="spot-t"></span><span class="spot-k mono"></span>';
+    b.querySelector('.spot-t').textContent = t;
+    b.querySelector('.spot-k').textContent = ja ? 'Spotifyで聴く' : 'Listen on Spotify';
+    b.addEventListener('click', () => { b.replaceWith(f); }, { once: true });
+    f.replaceWith(b);
+  });
+
   /* ---------- video: a still image first; the player opens in a dialog on click ---------- */
   const vdlg = document.querySelector('dialog.video');
   document.querySelectorAll('[data-yt]').forEach(b => b.addEventListener('click', () => {

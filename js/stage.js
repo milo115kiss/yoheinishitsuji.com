@@ -20,12 +20,14 @@
   let paused = false;
   try { paused = localStorage.getItem('motion') === 'off'; } catch {}
 
+  let lastO = null, amb = null;
   let dim = false; // behind text (a heavy veil) the piece runs at a lower frame rate to save battery
   let hidden = false; // fully veiled: stop drawing
   const api = { key: null, ok: false, set() {}, pause() {}, paused: () => paused,
     veil(v) {
       v = +v; if (veilEl) veilEl.style.opacity = 0;
-      root.style.setProperty('--o', String(Math.max(0, 1 - v)));
+      const o = String(Math.round(Math.max(0, 1 - v) * 1000) / 1000);   // desktop 2026-12-21: set on the picture only, and only when it changes
+      if (o !== lastO) { lastO = o; for (const el of [canvas, amb]) if (el) el.style.setProperty('--o', o); }
       const was = hidden; hidden = v >= 0.98; dim = false;
       if (was && !hidden && api.kick) api.kick();
     } };
@@ -64,7 +66,8 @@
   // phones and weak devices: a smaller drawing buffer, a lower floor, and at most ~30 frames a second (phones 2026-12-21)
   const small = coarse || matchMedia('(max-width: 760px)').matches;
   const BASE = small ? 720 : 1920;
-  const FLOOR = small ? 0.5 : 0.75, SLOW = small ? 45 : 36, FAST = small ? 28 : 20;   // ms per frame
+  // a computer aims for a steady 60 fps: below ~45 fps the drawing buffer steps down (desktop 2026-12-21)
+  const FLOOR = small ? 0.5 : 0.6, SLOW = small ? 45 : 22, FAST = small ? 28 : 18.5;   // ms per frame
   let scale = 1, cur = null, raf = 0, last = 0, acc = 0, n = 0, visible = !document.hidden;
 
   // each piece keeps the frame it was made in (most of the highlights are square); the screen
@@ -92,12 +95,14 @@
     // same pixel budget as 1920x1080. The background projection used to run at a reduced size,
     // which looked coarse; it now gets the screen's full resolution (CSS size x DPR, DPR up to 3, within the budget)
     // like the other screens, and the frame-rate guard below still steps it down on a weak GPU
-    const maxW = Math.sqrt(BASE * BASE * 9 / 16 * ar);
-    const Wd = Math.max(160, Math.round(Math.min(maxW, css * DPR()) * scale)), Hd = Math.round(Wd / ar);
+    // a computer: at most ~1.5M pixels a frame, pixel ratio 1 for the faint background projection and 1.5 for a screen (desktop 2026-12-21)
+    const bgp = canvas.parentElement && canvas.parentElement.classList.contains('bg');
+    const maxW = Math.min(Math.sqrt(BASE * BASE * 9 / 16 * ar), small ? 1e9 : Math.sqrt(1.5e6 * ar));
+    const Wd = Math.max(160, Math.round(Math.min(maxW, css * (small ? DPR() : Math.min(DPR(), bgp ? 1 : 1.5))) * scale)), Hd = Math.round(Wd / ar);
     if (canvas.width !== Wd || canvas.height !== Hd) { canvas.width = Wd; canvas.height = Hd; gl.viewport(0, 0, Wd, Hd); }
   }
   // a soft glow around the screen: a 48x27 copy of the picture, blurred by CSS
-  const amb = document.createElement('canvas');
+  amb = document.createElement('canvas'); if (lastO !== null) amb.style.setProperty('--o', lastO);
   amb.width = 48; amb.height = 27; amb.className = 'amb'; amb.setAttribute('aria-hidden', 'true');
   const actx = amb.getContext('2d');
   let ambN = 0;
@@ -132,7 +137,7 @@
     if (cur.vg) gl.uniform2f(cur.vg, bgp ? 1 : 0, bgp ? 0.9 : 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (pending) { const k = pending; pending = null; swap(k); raf = requestAnimationFrame(frame); return; }
-    if (actx && (ambN++ % 8 === 0)) actx.drawImage(canvas, 0, 0, 48, 27);
+    if (actx && !bgp && (ambN++ % 20 === 0)) actx.drawImage(canvas, 0, 0, 48, 27);   // the glow changes slowly; the background projection shows none
     // live readout for the interface: the piece's own time uniform, resolution and frame rate
     frames++;
     if (now - statT > 500) {
