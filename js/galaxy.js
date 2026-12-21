@@ -203,7 +203,7 @@ export function look(pos, yaw, pitch, aspect, fov = 1.15, roll = aspect < 1 ? RO
   const vf = aspect < 1 ? 2 * Math.atan(Math.tan(fov / 2) / Math.max(0.5, aspect) * 0.8) : fov;
   const near = 0.0003, far = 200, t = 1 / Math.tan(vf / 2);
   const P = new Float32Array([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]);
-  return { V, P, t, f: [fx, fy, fz] };
+  return { V, P, t, f: [fx, fy, fz], s: [sx, sy, sz], u: [ux, uy, uz] };
 }
 
 /* where you begin: in the disk, between two arms, looking toward the glow of the centre */
@@ -244,8 +244,9 @@ export function start(box, { still = false } = {}) {
   if (document.fullscreenEnabled && box.requestFullscreen) box.append(full);
   const say = () => {
     hint.textContent = active
-      ? (touch ? (ja ? '指で見回す · ピンチで進む' : 'Drag to look around · pinch to travel') : (ja ? 'ドラッグで見回す · スクロールで進む · Escで終了' : 'Drag to look around · scroll to travel · Esc to stop'))
-      : (touch ? (ja ? 'タップして銀河の中へ' : 'Tap to step into the galaxy') : (ja ? 'ドラッグで見回す · クリックしてスクロールで進む' : 'Drag to look around · click, then scroll to travel'));
+      ? (touch ? (ja ? '指で見回す · ピンチで奥へ／手前へ · ダブルタップでその先へ' : 'Drag to look · pinch to go in or out · double-tap to fly there')
+               : (ja ? 'ドラッグで見回す · ダブルクリックでその先へ · Shift+ダブルクリックかスクロールで戻る · Escで終了' : 'Drag to look · double-click to fly there · Shift+double-click or scroll to pull back · Esc to stop'))
+      : (touch ? (ja ? 'タップかピンチで銀河の中へ' : 'Tap or pinch to step into the galaxy') : (ja ? 'ドラッグで見回す · ダブルクリックでその先へ' : 'Drag to look around · double-click to fly there'));
   };
 
   const st = { pos: [...HOME.pos], yaw: HOME.yaw, pitch: HOME.pitch, vel: 0 };
@@ -276,45 +277,78 @@ export function start(box, { still = false } = {}) {
     raf = 0;
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016); last = now;
     idle += dt;
-    const k = 1 - Math.exp(-dt * 7);
+    const k = 1 - Math.exp(-dt * 4);
     if (!still && !drag && idle > 2) goal.yaw += dt * 0.006;
     for (const key of ['yaw', 'pitch']) { const d = goal[key] - st[key]; if (Math.abs(d) > 1e-5) { st[key] += d * k; dirty = true; } }
     // speed: what the visitor asked for, easing back to a slow drift
     const base = still ? 0 : DRIFT;
     st.vel += push; push = 0;
-    st.vel = Math.max(-0.3, Math.min(0.3, st.vel));
+    st.vel = Math.max(-0.35, Math.min(0.35, st.vel));
     st.vel += (base - st.vel) * (1 - Math.exp(-dt * 0.9));
+    const p = st.pos;
     if (Math.abs(st.vel) > 1e-5) {
-      const c = Math.cos(st.pitch), p = st.pos;
+      const c = Math.cos(st.pitch);
       p[0] += c * Math.sin(st.yaw) * st.vel * dt; p[1] += Math.sin(st.pitch) * st.vel * dt; p[2] += -c * Math.cos(st.yaw) * st.vel * dt;
-      const rr = Math.hypot(p[0], p[2]); if (rr > 2.2) { p[0] *= 2.2 / rr; p[2] *= 2.2 / rr; }
-      p[1] = Math.max(-0.9, Math.min(0.9, p[1]));
+      // pulling back also rises a little above the disk, so the spiral opens out below
+      if (st.vel < -0.02) p[1] += -st.vel * dt * 0.45 * (p[1] < -0.01 ? -1 : 1);
       dirty = true;
     }
+    // never lost: past the edge of the galaxy you drift back toward it
+    const rr = Math.hypot(p[0], p[2]);
+    if (rr > 1.7) { const m = Math.min(1, dt * 0.6 * (rr - 1.7)); p[0] -= p[0] / rr * m; p[2] -= p[2] / rr * m; dirty = true; }
+    if (Math.abs(p[1]) > 0.7) { p[1] -= Math.sign(p[1]) * Math.min(Math.abs(p[1]) - 0.7, dt * 0.3); dirty = true; }
+    if (rr > 2.3) { p[0] *= 2.3 / rr; p[2] *= 2.3 / rr; }
+    p[1] = Math.max(-1, Math.min(1, p[1]));
     if (dirty) { draw(); dirty = false; }
-    const busy = !still || Math.abs(st.vel) > 1e-4 || Math.abs(goal.yaw - st.yaw) > 1e-4 || Math.abs(goal.pitch - st.pitch) > 1e-4;
+    const busy = !still || Math.abs(st.vel) > 1e-4 || Math.abs(goal.yaw - st.yaw) > 1e-4 || Math.abs(goal.pitch - st.pitch) > 1e-4 || rr > 1.7 || Math.abs(p[1]) > 0.7;
     if (seen && !document.hidden && busy) raf = requestAnimationFrame(loop);
   };
   const kick = () => { if (seen && !raf) { last = 0; raf = requestAnimationFrame(loop); } };
-  const travel = v => { push += v; idle = 0; kick(); };
+  const travel = v => { if (v * st.vel < 0) st.vel = 0; push += v; idle = 0; kick(); };
   const setActive = v => { active = v; box.classList.toggle('exploring', v); cv.style.touchAction = v ? 'none' : 'pan-y'; say(); };
 
-  let drag = null, pinch = null;
+  // the direction through a point on the screen
+  const ray = (cx, cy) => {
+    const rect = cv.getBoundingClientRect(), a = w / h, c = look(st.pos, st.yaw, st.pitch, a);
+    const nx = ((cx - rect.left) / rect.width) * 2 - 1, ny = 1 - ((cy - rect.top) / rect.height) * 2;
+    const d = [0, 1, 2].map(i => c.f[i] + (nx * a / c.t) * c.s[i] + (ny / c.t) * c.u[i]);
+    const l = Math.hypot(...d); return d.map(v => v / l);
+  };
+  const unwrap = (target, from) => from + Math.atan2(Math.sin(target - from), Math.cos(target - from));
+  // fly in: turn toward the point and go; fly out: back away, rising and turning toward the centre
+  const fly = (cx, cy, out) => {
+    if (out) {
+      const p = st.pos, toC = [-p[0], -p[1], -p[2]], l = Math.hypot(...toC) || 1;
+      goal.yaw = unwrap(Math.atan2(toC[0] / l, -toC[2] / l), goal.yaw);
+      goal.pitch = Math.asin(Math.max(-1, Math.min(1, toC[1] / l)));
+      travel(-0.22);
+    } else {
+      const d = ray(cx, cy);
+      goal.yaw = unwrap(Math.atan2(d[0], -d[2]), goal.yaw); goal.pitch = Math.asin(Math.max(-1, Math.min(1, d[1])));
+      travel(0.2);
+    }
+  };
+
+  let drag = null, pinch = null, lastTap = null;
   const pts = new Map();
   cv.style.touchAction = 'pan-y';
   const fovPerPx = () => 1.15 / Math.max(240, h);
+  // Safari's own pinch zoom would take the gesture away from the galaxy
+  for (const ev of ['gesturestart', 'gesturechange']) cv.addEventListener(ev, e => e.preventDefault(), { passive: false });
+  cv.addEventListener('touchstart', e => { if (e.touches.length > 1) { e.preventDefault(); if (!active) setActive(true); } }, { passive: false });
+  cv.addEventListener('touchmove', e => { if (active || e.touches.length > 1) e.preventDefault(); }, { passive: false });
   cv.addEventListener('pointerdown', e => {
-    if (e.pointerType !== 'mouse' && !active) return;
     pts.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pts.size === 1) { drag = { x: e.clientX, y: e.clientY, moved: 0 }; cv.setPointerCapture(e.pointerId); }
-    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); drag = null; }
+    if (e.pointerType !== 'mouse' && !active && pts.size < 2) return;
+    if (pts.size === 1) { drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: 0, t: e.timeStamp }; try { cv.setPointerCapture(e.pointerId); } catch (_) {} }
+    if (pts.size === 2) { if (!active) setActive(true); const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); drag = null; }
   });
   cv.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId)) return;
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pinch && pts.size === 2) {
       const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      travel((d - pinch) * 0.0012); pinch = d; return;
+      travel((d - pinch) * 0.0016); pinch = d; return;
     }
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
@@ -322,12 +356,20 @@ export function start(box, { still = false } = {}) {
     goal.yaw -= dx * f; goal.pitch = Math.max(-1.5, Math.min(1.5, goal.pitch + dy * f)); idle = 0; kick();
   });
   const up = e => {
-    pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
-    if (drag && drag.moved < 6 && e.pointerType === 'mouse' && !active) setActive(true);
+    const had = pts.has(e.pointerId); pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
+    if (had && e.type === 'pointerup' && pts.size === 0) {
+      const tap = !drag || drag.moved < 8;
+      if (tap && e.pointerType === 'mouse' && !active) setActive(true);
+      if (tap && e.pointerType !== 'mouse') {
+        // a second tap close in time and place flies there
+        if (active && lastTap && e.timeStamp - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) { fly(e.clientX, e.clientY, false); lastTap = null; }
+        else { if (!active) setActive(true); lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY }; }
+      }
+    }
     if (pts.size === 0) drag = null;
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('click', e => { if (e.pointerType !== 'mouse' && !active) setActive(true); });
+  cv.addEventListener('dblclick', e => { e.preventDefault(); if (!active) setActive(true); fly(e.clientX, e.clientY, e.shiftKey || e.altKey); });
   cv.addEventListener('wheel', e => { if (!active) return; e.preventDefault(); travel(-e.deltaY * 0.00035); }, { passive: false });
   addEventListener('keydown', e => {
     if (!active) return;
