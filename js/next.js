@@ -705,7 +705,7 @@
       io.observe(f);
     } else f.classList.add('in');
     if (f.hasAttribute('data-loupe')) loupe(f, z, img);
-    if (f.hasAttribute('data-dust') && !reduce) dust(f, z, img, label);
+    if (f.hasAttribute('data-dust') && !reduce && !dust3d(f, z, img)) dust(f, z, img, label);
   });
 
   function loupe(f, z, img) {
@@ -753,6 +753,197 @@
     });
     z.addEventListener('pointercancel', () => { down = null; });
     addEventListener('scroll', () => { if (on && px >= 0) { const r = z.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) hide(); } }, { passive: true });
+  }
+
+  /* ---------- abhi 3d 2026-12-21: the Abhidharma circle as points in space. From the front it is the picture
+     exactly (each point is set back along its own line of sight, so the letters read as drawn); turned, the
+     layers come apart: the four anasrava frames stand back, the cyan circle swells into a dome with its white
+     relief on it, and the three lines float in front of it (karma & kilesa deepest, then sasrava, the three
+     marks nearest). Drag to turn it (sideways on a phone, so the page still scrolls); it settles back to the
+     front by itself. A touch scatters the points around it, then they return. One WebGL draw; fewer points on a
+     weak phone; without WebGL2 or with reduced motion the old flat version (or the picture itself) stays. ---------- */
+  function dust3d(f, z, img) {
+    const cv = document.createElement('canvas'); cv.className = 'dust3'; cv.setAttribute('aria-hidden', 'true');
+    const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' });
+    if (!gl) return false;
+    const low = !!window.LOWPOWER, coarse = matchMedia('(pointer: coarse)').matches;
+    const IW = 1400, IH = 922, CX = 700, CY = 461, U = 461, R = 354, RZ = 0.7, A = IW / 2 / U, D = 4.2;
+    const STEP = low ? 6 : (coarse ? 4 : 3);
+    const VS = `#version 300 es
+precision highp float;
+in vec3 p; in vec3 c; in vec4 r;   // p: place (front view = the picture), c: colour, r: xyz a random direction, w 0..1
+uniform vec2 Rot; uniform float Asp, Sz, B, T, Ps; uniform vec2 Pp; uniform vec4 Sh[3];
+out vec3 vc; out float va;
+vec3 turn(vec3 q) {
+  float cy = cos(Rot.x), sy = sin(Rot.x), cx = cos(Rot.y), sx = sin(Rot.y);
+  q = vec3(cy * q.x + sy * q.z, q.y, -sy * q.x + cy * q.z);
+  return vec3(q.x, cx * q.y - sx * q.z, sx * q.y + cx * q.z);
+}
+void main() {
+  vec3 q = turn(p);
+  float w = (${D.toFixed(1)} - q.z) / ${D.toFixed(1)};
+  vec2 s = vec2(q.x / ${A.toFixed(4)}, q.y) / w;               // where it lands now (x, y in -1..1)
+  vec2 sa = vec2(s.x * Asp, s.y);
+  // a hand over it: the points nearby lift off toward you and spread
+  vec2 dp = sa - vec2(Pp.x * Asp, Pp.y); float d = length(dp);
+  float k = Ps * smoothstep(0.32, 0.0, d);
+  vec3 off = (normalize(vec3(dp / max(d, 1e-3), 0.9) + r.xyz * 0.8)) * k * (0.25 + 0.35 * r.w);
+  // taps: a burst that flies out and falls back
+  for (int i = 0; i < 3; i++) {
+    float a = T - Sh[i].z; if (a < 0.0 || a > 3.0) continue;
+    vec2 e = sa - vec2(Sh[i].x * Asp, Sh[i].y); float de = length(e);
+    float m = smoothstep(0.55, 0.0, de) * sin(min(a * 5.0, 1.5708)) * exp(-a * 1.7);
+    off += (r.xyz + vec3(e / max(de, 1e-3) * 0.6, 0.5)) * m * (0.3 + 0.4 * r.w);
+  }
+  // first sight: every point falls in from a spiral, the middle first
+  float dl = min(0.55, length(p.xy) * 0.3), u = clamp((B - dl) / (1.0 - dl), 0.0, 1.0), e3 = 1.0 - pow(1.0 - u, 3.0);
+  float th = r.w * 18.85, rr = 0.15 * exp(0.18 * th) + 0.3;
+  vec3 st = vec3(cos(th) * rr, sin(th) * rr * 0.7, r.z * 1.5);
+  q = mix(st, q, e3) + off * e3;
+  w = (${D.toFixed(1)} - q.z) / ${D.toFixed(1)};
+  gl_Position = vec4(q.x / ${A.toFixed(4)}, q.y, -q.z / 3.0 * w, w);
+  gl_PointSize = Sz * (${D.toFixed(1)} - p.z) / ${D.toFixed(1)} / w * (1.0 + 0.6 * length(off));   // as large as the gap between points when at rest
+  vc = c; va = e3;
+}`;
+    const FS = `#version 300 es
+precision mediump float;
+in vec3 vc; in float va; out vec4 o;
+void main() { o = vec4(vc * (0.35 + 0.65 * va), 1.0); }`;
+    const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); return x; };
+    const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
+    const L = n => gl.getUniformLocation(pr, n);
+    const uRot = L('Rot'), uAsp = L('Asp'), uSz = L('Sz'), uB = L('B'), uT = L('T'), uPs = L('Ps'), uPp = L('Pp'), uSh = L('Sh');
+    let N = 0, ready = false, seen = false, raf = 0, dead = false, W = 0, H = 0, dpr = 1;
+    let yaw = 0, pitch = 0, vy = 0, vp = 0, drag = null, lastMove = 0, build = -1, sway0 = -1, ps = 0, psT = 0, px = 0, py = 0;
+    const shocks = [[0, 0, -9, 0], [0, 0, -9, 0], [0, 0, -9, 0]]; let sk = 0;
+    const t0 = performance.now(), now = () => (performance.now() - t0) / 1000;
+    const hint = f.querySelector('.hint'), oldHint = hint ? hint.textContent : '';
+    // where each point sits in depth: the layers of the diagram, measured on the 1400 x 922 picture
+    const inBox = (x, y, x0, y0, x1, y1) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    function depth(x, y, R8, G8, B8) {
+      const lum = (R8 + G8 + B8) / 3, sat = Math.max(R8, G8, B8) - Math.min(R8, G8, B8), j = (Math.random() - .5) * 0.02;
+      if (inBox(x, y, 551, 9, 849, 97) || inBox(x, y, 551, 821, 849, 908) || inBox(x, y, 12, 410, 305, 500) || inBox(x, y, 1092, 410, 1385, 500)) return -0.42 + j;   // anasrava, all round, set back
+      if (inBox(x, y, 306, 320, 1091, 590)) return (y < 410 ? 0.86 : y < 500 ? 1.02 : 1.18) + j;   // the three lines, in front
+      const dr = Math.hypot(x - CX, y - CY) / R;
+      const white = lum > 150 && sat < 40 ? (lum - 150) / 105 : 0;
+      if (dr < 1) return RZ * Math.sqrt(1 - dr * dr) + 0.14 * white + j;   // the circle: a dome, its white relief raised
+      if (lum > 100 && sat < 30) return -0.2 + 0.4 * Math.min(1, (lum - 100) / 150) + j;   // the white wings beside it
+      return -0.95 + j * 4;   // the grey ground, far back
+    }
+    function setup() {
+      const o = document.createElement('canvas'); o.width = IW; o.height = IH;
+      const oc = o.getContext('2d'); oc.drawImage(img, 0, 0, IW, IH);
+      let px8; try { px8 = oc.getImageData(0, 0, IW, IH).data; } catch { return false; }
+      const cols = Math.floor(IW / STEP), rows = Math.floor(IH / STEP), cap = cols * rows * 3;
+      const P = new Float32Array(cap * 3), C = new Uint8Array(cap * 3), Rn = new Float32Array(cap * 4);
+      let k = 0;
+      const add = (x, y, zz, r8, g8, b8) => {
+        const w = (D - zz) / D;
+        P[k * 3] = (x - CX) / U * w; P[k * 3 + 1] = -(y - CY) / U * w; P[k * 3 + 2] = zz;
+        C[k * 3] = r8; C[k * 3 + 1] = g8; C[k * 3 + 2] = b8;
+        const a = Math.random() * 6.2832, b = Math.acos(Math.random() * 2 - 1);
+        Rn[k * 4] = Math.sin(b) * Math.cos(a); Rn[k * 4 + 1] = Math.sin(b) * Math.sin(a); Rn[k * 4 + 2] = Math.cos(b); Rn[k * 4 + 3] = Math.random();
+        k++;
+      };
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const x = i * STEP + STEP / 2, y = j * STEP + STEP / 2, q = ((y | 0) * IW + (x | 0)) * 4;
+        const r8 = px8[q], g8 = px8[q + 1], b8 = px8[q + 2];
+        add(x, y, depth(x, y, r8, g8, b8), r8, g8, b8);
+        // the far half of the circle, so that it is a whole globe when turned (seen only from the side)
+        const dr = Math.hypot(x - CX, y - CY) / R;
+        if (dr < 1) { add(x, y, -RZ * Math.sqrt(1 - dr * dr) - 0.02, 72, 106, 111); add(x, y, -0.95 + (Math.random() - .5) * 0.04, 77, 77, 77); }   // and the grey ground behind it
+      }
+      N = k;
+      const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+      const put = (name, data, n, type, norm) => {
+        const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        const l = gl.getAttribLocation(pr, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, type, norm, 0, 0);
+      };
+      put('p', P, 3, gl.FLOAT, false); put('c', C, 3, gl.UNSIGNED_BYTE, true); put('r', Rn, 4, gl.FLOAT, false);
+      gl.useProgram(pr); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+      return true;
+    }
+    function size() {
+      const r = z.getBoundingClientRect(); dpr = Math.min(devicePixelRatio || 1, low ? 1.25 : 2);
+      W = Math.max(1, Math.round(r.width * dpr)); H = Math.max(1, Math.round(r.height * dpr));
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+      gl.viewport(0, 0, W, H);
+    }
+    function frame() {
+      raf = 0; if (dead) return;
+      const t = now();
+      const bt = build < 0 ? 0 : Math.min(1, (t - build) / 2.4);
+      // after a turn it settles back to the front by itself
+      if (!drag) {
+        if (t - lastMove > 0.25) { vy *= 0.9; vp *= 0.9; }
+        yaw += vy; pitch += vp;
+        if (t - lastMove > 1.2) { yaw *= 0.94; pitch *= 0.94; }
+      }
+      let sway = 0;
+      if (sway0 >= 0) { const a = t - sway0; if (a < 4.2) sway = 0.32 * Math.sin(a * 1.5) * Math.sin(Math.PI * a / 4.2); else sway0 = -1; }
+      ps += ((t < psT ? 1 : 0) - ps) * 0.12; if (ps < 0.002) ps = 0;
+      gl.clearColor(0.02, 0.027, 0.047, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.uniform2f(uRot, yaw + sway, pitch); gl.uniform1f(uAsp, W / H); gl.uniform1f(uSz, Math.max(1, W / (IW / STEP) * 1.35));
+      gl.uniform1f(uB, bt); gl.uniform1f(uT, t); gl.uniform1f(uPs, ps); gl.uniform2f(uPp, px, py);
+      gl.uniform4fv(uSh, new Float32Array(shocks.flat()));
+      gl.drawArrays(gl.POINTS, 0, N);
+      if (bt >= 1 && !f.classList.contains('built')) { f.classList.add('built'); sway0 = t; }
+      const busy = bt < 1 || drag || sway0 >= 0 || ps > 0 || Math.abs(yaw) + Math.abs(pitch) > 0.002 || Math.abs(vy) + Math.abs(vp) > 1e-4
+        || shocks.some(s => t - s[2] < 3);
+      if (busy && seen) raf = requestAnimationFrame(frame);
+      else if (!busy) { yaw = pitch = 0; }
+    }
+    const go = () => { if (!raf && !dead) raf = requestAnimationFrame(frame); };
+    const off = () => {   // a weak frame rate or a lost context: back to the picture itself
+      if (dead) return; dead = true; if (raf) cancelAnimationFrame(raf); raf = 0;
+      cv.remove(); f.classList.remove('d3', 'dusting'); f.classList.add('built'); if (hint) hint.textContent = oldHint;
+    };
+    cv.addEventListener('webglcontextlost', off);
+    z.append(cv); f.classList.add('d3');
+    if (hint) hint.textContent = (document.documentElement.lang || '').startsWith('ja')
+      ? (coarse ? '横になぞると回ります．触れると散り，また戻ります' : 'ドラッグで回ります．触れると散り，また戻ります')
+      : (coarse ? 'Swipe sideways to turn it. Touch it and it scatters, then returns' : 'Drag to turn it. Touch it and it scatters, then returns');
+    const start = () => {
+      if (ready || dead) return;
+      if (!setup()) { off(); return; }
+      ready = true; size(); f.classList.add('dusting'); build = now(); go();
+    };
+    const io = new IntersectionObserver(es => {
+      seen = es[0].isIntersecting;
+      if (seen) { if (img.complete && img.naturalWidth) start(); else img.addEventListener('load', start, { once: true }); go(); }
+    }, { threshold: 0.3 });
+    io.observe(f);
+    addEventListener('resize', () => { if (ready) { size(); go(); } });
+    // pointer: drag turns it (a finger only sideways, so the page still scrolls); a hand over it, or a tap, scatters
+    const at = e => { const r = z.getBoundingClientRect(); px = ((e.clientX - r.left) / r.width) * 2 - 1; py = 1 - ((e.clientY - r.top) / r.height) * 2; };
+    z.addEventListener('pointerdown', e => {
+      if (!ready) return; at(e);
+      drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0, id: e.pointerId, touch: e.pointerType === 'touch' };
+      if (!drag.touch) { try { z.setPointerCapture(e.pointerId); } catch {} }
+      vy = vp = 0; go();
+    });
+    z.addEventListener('pointermove', e => {
+      if (!ready) return; at(e);
+      if (drag && drag.id === e.pointerId) {
+        const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly; drag.lx = e.clientX; drag.ly = e.clientY;
+        drag.moved += Math.abs(dx) + Math.abs(dy);
+        const k = 3.2 / Math.max(240, z.clientWidth);
+        vy = dx * k; yaw = Math.max(-1.4, Math.min(1.4, yaw + vy));
+        if (!drag.touch) { vp = dy * k; pitch = Math.max(-0.9, Math.min(0.9, pitch + vp)); }
+        lastMove = now();
+      } else if (e.pointerType !== 'touch') { psT = now() + 0.25; }   // a mouse passing over it
+      go();
+    });
+    const end = e => {
+      if (!drag || drag.id !== e.pointerId) return;
+      const d = drag; drag = null; lastMove = now();
+      if (e.type === 'pointerup' && d.moved < 8) { at(e); shocks[sk] = [px, py, now(), 0]; sk = (sk + 1) % 3; }
+      go();
+    };
+    z.addEventListener('pointerup', end); z.addEventListener('pointercancel', end);
+    z.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') psT = 0; go(); });
+    return true;
   }
 
   function dust(f, z, img, label) {
