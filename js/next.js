@@ -992,48 +992,47 @@
      A field of points; every touch starts a circular wave whose height never weakens.
      Old waves are never removed (beyond a cap the oldest one folds into the newest), so the
      field keeps the interference of everything that has happened in it. ---------- */
-  /* ---------- the wave figure as moon to earth (2026-12-21): a sphere of points, the Moon. A tap sends a wave across it
-     that never fades, and from that spot the points scatter in a cloud and gather again as Mars, the next tap the Earth, then the Moon.
-     It turns slowly; drag sideways (or with a mouse, any way) to turn it. One WebGL draw of points; fewer points on a
-     phone and fewer again on a weak one, which still moves. Reduced motion gets one still frame. ---------- */
+  /* ---------- the wave figure as moon to earth (2026-12-21): the Moon drawn as points on a grid, like a display.
+     The grid cells light up where the highlands are, stay dim on the maria, and trace the big craters as rings;
+     thin dotted meridians and parallels run round it, and the far side shows faintly through. A tap sends a bright ring
+     across the grid that never quite fades, and from that spot the points scatter in a cloud and gather again as the
+     Earth, its continents lit on the same grid; the next tap brings the Moon back. One colour (cyan) with a faint
+     magenta in flight. It turns slowly; drag sideways (or with a mouse, any way) to turn it. One WebGL draw of points;
+     fewer points on a phone and fewer again on a weak one. Reduced motion gets one still frame. ---------- */
   const globeStart = fig => {
     const cv = fig.querySelector('canvas'); if (!cv) return false;
     const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' });
     if (!gl) return false;
     const VS = `#version 300 es
 precision highp float;
-in vec4 a;                 // xyz: direction on the sphere, w: 0..1 random (2..3 = air, 4..5 = a star)
+in vec4 a;                 // xyz: direction on the sphere, w: 0..1 random (2..3 = a grid line, 4..5 = a star)
 uniform mat3 Rm;           // turn of the globe
 uniform vec2 Asp;          // x scale, y scale (clip space per unit of radius)
-uniform float T, Px, Mt, Mf, Mto, Under;   // Under: 1 for the soft layer drawn first under the points
+uniform float T, Px, Mt, Mf, Mto, Ls;   // Ls: when the last tap was (for the scan line)
 uniform vec3 Mo;           // where the change started
 uniform int N;
 uniform vec4 S[8];         // waves: direction xyz, born (s)
-uniform sampler2D Tm, Ta, Te;   // the Moon, Mars, the Earth
+uniform sampler2D Tg;      // r: the Moon's brightness, g: its crater rims, b: the Earth's land
 out vec3 col; out float al;
 const float PI = 3.14159265;
 float h1(float x) { return fract(sin(x * 91.3458) * 47453.5453); }
 void main() {
   float w = a.w, kind = floor(w * 0.5); float rnd = fract(w);
-  if (kind >= 2.0) {          // a still, faint star behind
-    vec2 qd = a.xy / Asp;   // none inside the disc
-    gl_Position = vec4(a.x, a.y, 0.99, 1.0); gl_PointSize = (dot(qd, qd) < 1.05 || Under > 0.5) ? 0.0 : Px * (0.6 + 0.8 * rnd);
-    col = vec3(0.75, 0.8, 0.9) * (0.25 + 0.5 * rnd * rnd) * (0.8 + 0.2 * sin(T * (0.5 + rnd) + rnd * 40.0)); al = 1.0; return;
+  if (kind >= 2.0) {          // a faint star behind
+    vec2 qd = a.xy / Asp;
+    gl_Position = vec4(a.x, a.y, 0.99, 1.0); gl_PointSize = dot(qd, qd) < 1.1 ? 0.0 : Px * (0.5 + 0.6 * rnd);
+    col = vec3(0.35, 0.6, 0.7) * (0.12 + 0.3 * rnd * rnd) * (0.8 + 0.2 * sin(T * (0.5 + rnd) + rnd * 40.0)); al = 1.0; return;
   }
   vec3 n = normalize(a.xyz);
+  bool line = kind >= 1.0;
   // the change from one body to the next: starting where it was tapped, each point flies off on its own path,
   // hangs for a moment in a loose cloud, and gathers again into the next body (about 2 s in all)
   float th = acos(clamp(dot(n, Mo), -1.0, 1.0));
   float q = clamp(((T - Mt) - th * 0.15 - rnd * 0.35) / 1.6, 0.0, 1.0);
   float env = smoothstep(0.0, 0.32, q) * (1.0 - smoothstep(0.58, 1.0, q));
   float qs = smoothstep(0.38, 0.62, q);
-  // bodies: 0 the Moon, 1 Mars, 2 the Earth; the change runs from body Mf to body Mto
-  vec3 wf = vec3(Mf < 0.5 ? 1.0 : 0.0, Mf > 0.5 && Mf < 1.5 ? 1.0 : 0.0, Mf > 1.5 ? 1.0 : 0.0);
-  vec3 wt = vec3(Mto < 0.5 ? 1.0 : 0.0, Mto > 0.5 && Mto < 1.5 ? 1.0 : 0.0, Mto > 1.5 ? 1.0 : 0.0);
-  vec3 wb = mix(wf, wt, qs);
-  float e = wb.z;
-  float lift = 0.0;
-  vec3 nn = n, off = vec3(0.0);
+  float e = mix(Mf, Mto, qs);   // 0 the Moon, 1 the Earth
+  vec3 off = vec3(0.0);
   if (env > 0.0) {
     vec3 rv = normalize(vec3(h1(rnd * 31.7 + a.x * 3.1), h1(rnd * 57.3 + a.y * 5.7), h1(rnd * 12.9 + a.z * 7.3)) * 2.0 - 1.0 + n * 0.7);
     float far = 0.18 + 1.25 * pow(h1(rnd * 91.7 + a.x + a.z), 2.5);   // most stay near, a few fly far
@@ -1042,122 +1041,111 @@ void main() {
     off = rv * far * env;
     off = off * cos(cang) + cross(cax, off) * sin(cang) + cax * dot(cax, off) * (1.0 - cos(cang));
   }
-  // waves that never fade: from each tap a ring runs round the sphere and stays
-  float h = 0.0, front = 0.0;
+  // the waves: from each tap a bright ring runs out across the grid to the far side and back, again and again,
+  // fading to a faint ring that stays; near the ring a few cells flicker like data
+  float ring = 0.0, near = 0.0;
   for (int i = 0; i < 8; i++) {
     if (i >= N) break;
-    float s = acos(clamp(dot(n, S[i].xyz), -1.0, 1.0)), age = T - S[i].w, reach = age * 0.42 - s;
-    if (reach < 0.0) continue;
-    float hw = min(1.0, reach / 0.12) * sin(s * 15.0 - age * 6.3 + S[i].w * 7.0);
-    h += hw;
-    lift += 0.006 * hw * exp(-reach / 0.5);   // a gentle ripple in height only near the front; behind it the surface is smooth again
-    front += max(0.0, 1.0 - reach / 0.1);
+    float s = acos(clamp(dot(n, S[i].xyz), -1.0, 1.0)), age = T - S[i].w;
+    if (age < 0.0) continue;
+    float p = mod(age * 0.42, 2.0 * PI), s0 = p < PI ? p : 2.0 * PI - p;   // out to the far side, then back
+    float dd = (s - s0) / 0.045, g = exp(-dd * dd) * (0.3 + 0.7 * exp(-age / 7.0));
+    ring += g; near += exp(-abs(s - s0) / 0.12) * exp(-age / 5.0);
   }
-  if (N > 0) h /= sqrt(float(N));
-  vec2 uv = vec2(atan(n.x, n.z) / (2.0 * PI) + 0.5, 0.5 - asin(n.y) / PI);
-  vec3 cm = textureLod(Tm, uv, 0.0).rgb;
-  vec4 ce = textureLod(Te, uv, 0.0);
-  vec3 ca = textureLod(Ta, uv, 0.0).rgb;
-  float air = kind >= 1.0 ? 1.0 : 0.0;
-  // a clean round body: no relief; the surface shows its features by colour and light only
-  float r = dot(wb, vec3(0.78, 0.88, 1.0)) + lift + air * (0.018 + 0.006 * rnd) * (e + 0.6 * wb.y);
-  vec3 wp = Rm * (nn * r + off), N3 = Rm * nn;
+  float rad = mix(0.78, 1.0, e);
+  vec3 wp = Rm * (n * rad + off), N3 = Rm * n;
   float persp = 6.0 / (6.0 - wp.z);
   gl_Position = vec4(wp.x * Asp.x * persp, wp.y * Asp.y * persp, -wp.z * 0.2, 1.0);
-  // the hidden half: points behind the disc are not drawn
-  float rad = dot(wb, vec3(0.78, 0.88, 1.0));
-  bool hidden = env < 0.2 && wp.z < 0.0 && length(wp.xy) < rad * 0.985;   // while scattered, the cloud is seen through
-  vec3 sun = normalize(vec3(-0.62, 0.32, 0.72));
-  float lam = dot(N3, sun), facing = max(N3.z, 0.0);
-  vec3 moon = pow(cm, vec3(2.0)) * (smoothstep(-0.06, 0.35, lam) * 2.1 + 0.04);
-  float day = smoothstep(-0.12, 0.25, lam);
-  vec3 earth = pow(ce.rgb, vec3(1.4)) * (day * 1.7 + 0.02);
-  earth += (1.0 - ce.a) * pow(max(dot(reflect(-sun, N3), vec3(0, 0, 1)), 0.0), 36.0) * vec3(0.18, 0.22, 0.26) * day;   // the sun on the sea
-  float city = step(0.86, h1(rnd * 113.0 + a.x * 7.0)) * step(0.5, ce.a) * step(abs(n.y), 0.8);
-  earth += vec3(1.0, 0.72, 0.38) * city * (1.0 - smoothstep(-0.2, 0.02, lam)) * 0.55;
-  float rim = pow(1.0 - facing, 4.0);
-  earth += vec3(0.22, 0.45, 1.0) * rim * 0.18 * smoothstep(-0.35, 0.4, lam);
-  vec3 mars = pow(ca, vec3(2.4)) * (smoothstep(-0.08, 0.3, lam) * 1.45 + 0.02);
-  mars += vec3(0.8, 0.42, 0.22) * pow(1.0 - facing, 4.0) * 0.12 * smoothstep(-0.3, 0.4, lam);   // thin dusty air
-  vec3 c = wb.x * moon + wb.y * mars + wb.z * earth;
-  c *= 1.0 + 0.16 * h; c += vec3(0.55, 0.85, 1.0) * min(front, 1.0) * 0.3;   // the waves stay as faint bands of light
-  c += vec3(0.6, 0.8, 1.0) * env * 0.12 * (0.4 + rnd);                  // a faint glow while a point is in the air
-  al = 1.0;
-  if (air > 0.5) { c = (vec3(0.16, 0.32, 0.65) * e + vec3(0.5, 0.3, 0.18) * 0.3 * wb.y) * pow(1.0 - facing, 3.0) * smoothstep(-0.4, 0.5, lam) * 0.35; al = 0.0; }   // the air only adds light
-  col = c;
-  gl_PointSize = hidden ? 0.0 : Px * (0.95 + 0.12 * rnd + env * 0.5 * rnd) * persp * (air > 0.5 ? 0.6 : 1.0);   // the air: small, faint
-  // the soft layer: the same points, larger and a little dimmer, drawn first so no dark gaps show between
-  // the points at rest (it fades out while the points scatter)
-  if (Under > 0.5) {
-    if (air > 0.5 || env > 0.3 || hidden) gl_PointSize = 0.0;
-    else { gl_PointSize *= 1.8; col *= 0.82 * (1.0 - env / 0.3); }
-  }
+  vec2 uv = vec2(atan(n.x, n.z) / (2.0 * PI) + 0.5, 0.5 - asin(n.y) / PI);
+  vec3 m = textureLod(Tg, uv, 0.0).rgb;
+  // what each cell shows: the Moon by its brightness and crater rims, the Earth by its land and coast
+  float hl = smoothstep(0.35, 0.7, m.r), bm = mix(0.03, 0.22 + 0.25 * (m.r - 0.7), hl) * (1.0 - m.g) + 1.7 * m.g * m.g, sm = mix(0.5, 0.85, hl) + 0.5 * m.g;
+  float coast = 1.0 - abs(m.b * 2.0 - 1.0);
+  float be = mix(0.07, 0.8, smoothstep(0.35, 0.65, m.b)) + 0.3 * coast, se = mix(0.45, 1.0, smoothstep(0.3, 0.6, m.b));
+  float b = mix(bm, be, e), sz = mix(sm, se, e);
+  vec3 hue = mix(mix(vec3(0.4, 0.75, 1.0), vec3(0.6, 1.0, 1.0), m.g), vec3(0.2, 0.95, 1.0), e);   // the crater rims a little paler
+  if (line) { b = 0.2; sz = 0.55; hue = vec3(0.25, 0.7, 1.0); }
+  // a soft light from the upper left and a glow at the edge, so it reads as round; the far side shows faintly through
+  vec3 sun = normalize(vec3(-0.55, 0.35, 0.75));
+  float lam = dot(N3, sun), facing = N3.z;
+  float back = env < 0.25 && facing < 0.0 ? 1.0 : 0.0;
+  float lit = 0.35 + 0.65 * smoothstep(-0.35, 0.7, lam);
+  vec3 c = hue * b * lit;
+  c += vec3(0.2, 0.75, 1.0) * pow(1.0 - abs(facing), 5.0) * 0.18 * (line ? 0.6 : 1.0);   // the edge
+  float city = step(0.965, h1(rnd * 113.0 + a.x * 7.0)) * step(0.6, m.b) * e * (line ? 0.0 : 1.0);
+  c = mix(c, vec3(1.0, 0.3, 0.75) * 0.55 * lit, city * 0.7);   // a few cells on the land in the accent colour
+  float fl = step(0.82, h1(floor(T * 14.0) + rnd * 37.0)) * min(near, 1.0);   // data flicker near a ring
+  c *= 1.0 + fl * (h1(rnd * 5.1 + floor(T * 14.0)) > 0.5 ? 0.9 : -0.6);
+  c += vec3(0.5, 1.0, 1.0) * min(ring, 1.2) * 1.4;   // the ring itself
+  // after a tap, one scan line runs down the picture
+  float sa = (T - Ls) / 1.3, sy = 1.0 - 2.0 * sa, sl = (sa > 0.0 && sa < 1.0) ? exp(-pow((wp.y * Asp.y * persp - sy) / 0.03, 2.0)) : 0.0;
+  c *= 1.0 + 0.8 * sl;
+  c = mix(c, vec3(0.85, 0.3, 0.8) * (0.12 + 0.5 * b) * (0.5 + rnd), env * 0.5 * step(0.55, rnd));   // some points turn magenta in flight
+  if (back > 0.5) { c *= line ? 0.3 : 0.05; sz *= 0.8; }   // the far side: its grid lines show faintly through
+  col = c; al = (back > 0.5 || line) ? 0.0 : 1.0;   // the far side and the grid lines only add light
+  gl_PointSize = Px * sz * (1.0 + env * 0.6 * rnd + 0.6 * min(ring, 1.0)) * persp * rad;
 }`;
     const FS = `#version 300 es
 precision mediump float;
 in vec3 col; in float al; out vec4 o;
 void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1.0) discard;
-  float k = 1.0 - smoothstep(0.55, 1.0, d); vec3 c = col / (1.0 + col * 0.5); o = vec4(pow(c, vec3(1.0 / 2.2)) * k, k * al); }`;
+  float k = 1.0 - smoothstep(0.4, 1.0, d); vec3 c = col / (1.0 + col * 0.6); o = vec4(pow(c, vec3(1.0 / 2.2)) * k, k * al); }`;
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(x)); return null; } return x; };
     const vs = sh(gl.VERTEX_SHADER, VS), fs = sh(gl.FRAGMENT_SHADER, FS);
     if (!vs || !fs) return false;
     const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
     gl.useProgram(pr);
-    const U = {}; ['Rm', 'Asp', 'T', 'Px', 'Mt', 'Mf', 'Mto', 'Mo', 'N', 'S', 'Tm', 'Ta', 'Te', 'Under'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
+    const U = {}; ['Rm', 'Asp', 'T', 'Px', 'Mt', 'Mf', 'Mto', 'Mo', 'N', 'S', 'Tg', 'Ls'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
 
     const small = matchMedia('(pointer: coarse)').matches || innerWidth < 761, low = !!window.LOWPOWER, still = reduce;
-    const NP = low ? 3500 : small ? 9000 : 30000, NA = Math.round(NP * 0.08), NS = low ? 120 : 400;
-    const data = new Float32Array((NP + NA + NS) * 4);
-    const G = Math.PI * (3 - Math.sqrt(5));
-    let k = 0;
-    const put = (x, y, z, w) => { data[k++] = x; data[k++] = y; data[k++] = z; data[k++] = w; };
-    for (let i = 0; i < NS; i++) put(Math.random() * 2 - 1, Math.random() * 2 - 1, 0, 4 + Math.random() * 0.999);   // stars first, behind
-    // evenly spread (a Fibonacci sphere), each point nudged a little so no regular pattern shows
-    const jit = 0.45 / Math.sqrt(NP);
-    // (the nudge is a small step along the surface, the same size everywhere, so the poles get no holes)
-    for (let i = 0; i < NP; i++) {
-      const y = 1 - 2 * (i + 0.5) / NP, r = Math.sqrt(1 - y * y), t = G * i;
-      let x = Math.cos(t) * r, z = Math.sin(t) * r, yy = y;
-      const ax = Math.random() - 0.5, ay = Math.random() - 0.5, az = Math.random() - 0.5, dd = ax * x + ay * yy + az * z;
-      x += (ax - dd * x) * jit; yy += (ay - dd * yy) * jit; z += (az - dd * z) * jit;
-      const l = Math.hypot(x, yy, z); put(x / l, yy / l, z / l, Math.random() * 0.999);
+    // the grid: cells every GS degrees (rings of latitude, each with as many cells as fit), and dotted
+    // meridians and parallels every GL degrees
+    const GS = low ? 3.4 : small ? 2.2 : 1.5, GL = low ? 30 : 15, GD = GS * (low ? 0.7 : 0.55), NS = low ? 100 : 300;
+    const pts = [];
+    const put = (la, lo, w) => { const p = la * Math.PI / 180, l = lo * Math.PI / 180; pts.push(Math.cos(p) * Math.sin(l), Math.sin(p), Math.cos(p) * Math.cos(l), w); };
+    for (let i = 0; i < NS; i++) pts.push(Math.random() * 2 - 1, Math.random() * 2 - 1, 0, 4 + Math.random() * 0.999);   // stars first, behind
+    for (let la = -90 + GS / 2; la < 90; la += GS) {
+      const n = Math.max(1, Math.round(360 * Math.cos(la * Math.PI / 180) / GS));
+      for (let j = 0; j < n; j++) put(la, (j + 0.5) * 360 / n - 180, Math.random() * 0.999);
     }
-    for (let i = 0; i < NA; i++) { const y = 1 - 2 * (i + 0.5) / NA, r = Math.sqrt(1 - y * y), t = G * i * 1.7; put(Math.cos(t) * r, y, Math.sin(t) * r, 2 + Math.random() * 0.999); }
+    const NP = pts.length / 4 - NS;
+    for (let lo = -180; lo < 180; lo += GL) for (let la = -90 + GD; la < 90; la += GD) put(la, lo, 2 + Math.random() * 0.999);
+    for (let la = -90 + GL; la < 90; la += GL) { const n = Math.round(360 * Math.cos(la * Math.PI / 180) / GD); for (let j = 0; j < n; j++) put(la, j * 360 / n, 2 + Math.random() * 0.999); }
+    const NT = pts.length / 4, data = new Float32Array(pts);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-    // the two maps (512x256), black until they arrive
-    const tex = (unit, file) => {
-      const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([20, 20, 20, 0]));
+    // the data map (512x256): until it arrives every cell shows dim
+    {
+      const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([60, 0, 0, 255]));
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       const im = new Image(); im.decoding = 'async';
-      im.onload = () => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); kick(); };
-      im.src = (root.dataset.root || '') + 'img/' + file + '?v=d2110e53';   // the maps' version, so a changed map is fetched anew
-    };
-    gl.uniform1i(U.Tm, 0); gl.uniform1i(U.Te, 1); gl.uniform1i(U.Ta, 2);
+      im.onload = () => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); kick(); };
+      im.src = (root.dataset.root || '') + 'img/globe-grid.webp?v=7e6e3734';   // the map's version, so a changed map is fetched anew
+    }
+    gl.uniform1i(U.Tg, 0);
 
     const nOut = fig.querySelector('[data-wv-n]'), hint = fig.querySelector('.hint');
     const CAP = 8;
     let W = 0, H = 0, dpr = 1, raf = 0, visible = false, auto = true, total = 0, t0 = performance.now(), last = 0;
-    let state = 0, mFrom = 0, mTo = 0, mT = -99, mO = [0, 0, 1];
+    let state = 0, mFrom = 0, mTo = 0, mT = -99, mO = [0, 0, 1], lsT = -99;
     let yaw = 0, pitch = 0.12, vy = 0, vp = 0, spin = 0;
     const S = [];   // { d: [x,y,z], t }
-    // the cycle: the Moon, Mars, the Earth, and back to the Moon
-    const NAMES = ja ? ['月', '火星', '地球'] : ['the Moon', 'Mars', 'the Earth'], RAD = [0.78, 0.88, 1.0];
+    // the cycle: the Moon, the Earth, and back to the Moon
+    const NAMES = ja ? ['月', '地球'] : ['the Moon', 'the Earth'], RAD = [0.78, 1.0];
     let bodyEl = fig.querySelector('.gl-body');
     if (!bodyEl && nOut && nOut.parentElement) { bodyEl = document.createElement('span'); bodyEl.className = 'gl-body'; nOut.parentElement.insertBefore(bodyEl, hint || null); }
     const label = () => {
-      const now = NAMES[state], next = NAMES[(state + 1) % 3];
+      const now = NAMES[state], next = NAMES[(state + 1) % 2];
       if (bodyEl) bodyEl.textContent = ja ? now : now.replace(/^the /, '').replace(/^./, c => c.toUpperCase());
       if (hint) hint.textContent = ja ? `タップすると波が生まれ，${now}が${next}になる` : `Tap: a wave, and ${now} becomes ${next}`;
     };
-    cv.setAttribute('aria-label', ja ? '粒子でできた月．触れると減衰しない波が球面を走り，そこから粒子が舞い上がって火星へ，次に地球へ，そして月へと形を変える．'
-      : 'The Moon made of points. A touch sends a wave round it that never fades, and from there the points lift and settle as Mars, then the Earth, then the Moon again.');
+    cv.setAttribute('aria-label', ja ? '格子の上の点で描いた月．触れると光の輪が格子を走り，そこから点が舞い上がって地球へ，もう一度触れると月へと形を変える．'
+      : 'The Moon drawn as points on a grid. A touch sends a ring of light across the grid, and from there the points lift and settle as the Earth, and at the next touch as the Moon again.');
     label();
     const size = () => {
       dpr = Math.min(devicePixelRatio || 1, small ? 1.5 : 1.5) * (low ? 0.8 : 1);
@@ -1184,13 +1172,12 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
       const r = R(), sy = 2 * r, sx = sy * H / W;
       gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniformMatrix3fv(U.Rm, false, rot()); gl.uniform2f(U.Asp, sx, sy); gl.uniform1f(U.T, t);
-      const spacing = Math.sqrt(Math.PI * (r * H) ** 2 / (NP / 2));
-      gl.uniform1f(U.Px, Math.max(1.5, Math.min(4.8, spacing * 1.45)) * dpr);   // points overlap a little, so no dark gaps show
-      gl.uniform1f(U.Mt, mT); gl.uniform1f(U.Mf, mFrom); gl.uniform1f(U.Mto, mTo); gl.uniform3fv(U.Mo, mO);
+      // the dots take a little over half the grid's step, so the grid shows
+      gl.uniform1f(U.Px, Math.max(1.2, Math.min(4.2, GS * Math.PI / 180 * r * H * 0.62)) * dpr);
+      gl.uniform1f(U.Mt, mT); gl.uniform1f(U.Mf, mFrom); gl.uniform1f(U.Mto, mTo); gl.uniform3fv(U.Mo, mO); gl.uniform1f(U.Ls, lsT);
       S.forEach((q, i) => sv.set([q.d[0], q.d[1], q.d[2], q.t], i * 4));
       gl.uniform1i(U.N, S.length); gl.uniform4fv(U.S, sv);
-      gl.uniform1f(U.Under, 1); gl.drawArrays(gl.POINTS, 0, NS + NP);
-      gl.uniform1f(U.Under, 0); gl.drawArrays(gl.POINTS, 0, NP + NA + NS);
+      gl.drawArrays(gl.POINTS, 0, NT);
       if (visible && !still && !document.hidden) raf = requestAnimationFrame(draw);
     };
     const kick = () => { if (!raf && (visible || still)) raf = requestAnimationFrame(draw); };
@@ -1206,10 +1193,10 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
       const d = onSphere(cx, cy), t = still ? 0 : now();
       total++;
       if (S.length >= CAP) S.shift();
-      S.push({ d, t: t + 0.0 });
+      S.push({ d, t: t + 0.0 }); lsT = t;
       if (nOut) nOut.textContent = ja ? `波 ${total}` : `${total} wave${total === 1 ? '' : 's'}`;
-      if (morph && still) { state = (state + 1) % 3; mFrom = mTo = state; label(); }
-      else if (morph && t - mT > 2.6) { mFrom = state; state = (state + 1) % 3; mTo = state; mT = t; mO = d; label(); }
+      if (morph && still) { state = (state + 1) % 2; mFrom = mTo = state; label(); }
+      else if (morph && t - mT > 2.6) { mFrom = state; state = (state + 1) % 2; mTo = state; mT = t; mO = d; label(); }
       kick();
     };
     // a tap starts a wave (and the change); a drag turns the globe. On a touch screen only sideways drags turn it, so the page still scrolls
@@ -1243,7 +1230,6 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = 0; kick(); } });
     let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { size(); kick(); }, 150); });
     size();
-    tex(0, 'globe-moon.webp'); tex(1, 'globe-earth.webp'); tex(2, 'globe-mars.webp');
     fig.classList.add('globe');
     return true;
   };
