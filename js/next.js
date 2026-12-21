@@ -504,6 +504,26 @@
   };
   if (!S.ok) loops(); else document.addEventListener('lowpower', () => setTimeout(loops, 0), { once: true });
 
+  /* ---------- without the live stage (reduced motion, Save-Data, no WebGL2): every screen shows
+     its own piece as a still, and the chapters show theirs on the side away from the text ---------- */
+  if (!S.ok) {
+    document.querySelectorAll('.screen[data-stage]').forEach(s => { s.style.backgroundImage = still(s.dataset.stage); });
+    const chs = [...document.querySelectorAll('.chapter[data-proj]')], pj = document.querySelector('.proj .screen');
+    if (chs.length && pj && 'IntersectionObserver' in window) {
+      const on = new Set();
+      const io2 = new IntersectionObserver(es => {
+        es.forEach(e => e.isIntersecting ? on.add(e.target) : on.delete(e.target));
+        const ch = chs.find(c => on.has(c));
+        root.classList.toggle('still-proj', !!ch);
+        if (!ch) return;
+        const t = ch.querySelector('.ch-in, .band'), tr = t && t.getBoundingClientRect();
+        pj.dataset.side = innerWidth < 761 ? 'top' : (tr && tr.left + tr.width / 2 > innerWidth / 2 ? 'left' : 'right');
+        pj.style.backgroundImage = still(ch.dataset.proj);
+      }, { rootMargin: '-35% 0px -35% 0px' });
+      chs.forEach(c => io2.observe(c));
+    }
+  }
+
   /* ---------- pause motion (kept for the next visit) ---------- */
   document.querySelectorAll('[data-motion]').forEach(b => {
     const sync = () => {
@@ -973,7 +993,7 @@
      Old waves are never removed (beyond a cap the oldest one folds into the newest), so the
      field keeps the interference of everything that has happened in it. ---------- */
   /* ---------- the wave figure as moon to earth (2026-12-21): a sphere of points, the Moon. A tap sends a wave across it
-     that never fades, and from that spot the points lift, drift and settle again as the Earth (and back on the next tap).
+     that never fades, and from that spot the points lift, drift and settle again as Mars, the next tap the Earth, then the Moon.
      It turns slowly; drag sideways (or with a mouse, any way) to turn it. One WebGL draw of points; fewer points on a
      phone and fewer again on a weak one, which still moves. Reduced motion gets one still frame. ---------- */
   const globeStart = fig => {
@@ -989,7 +1009,7 @@ uniform float T, Px, Mt, Mf, Mto;
 uniform vec3 Mo;           // where the change started
 uniform int N;
 uniform vec4 S[8];         // waves: direction xyz, born (s)
-uniform sampler2D Tm, Te;
+uniform sampler2D Tm, Ta, Te;   // the Moon, Mars, the Earth
 out vec3 col; out float al;
 const float PI = 3.14159265;
 float h1(float x) { return fract(sin(x * 91.3458) * 47453.5453); }
@@ -1005,7 +1025,11 @@ void main() {
   float th = acos(clamp(dot(n, Mo), -1.0, 1.0));
   float q = clamp((T - Mt) * 0.9 - th * 0.42 - rnd * 0.45, 0.0, 1.0);
   float qs = q * q * (3.0 - 2.0 * q);
-  float e = mix(Mf, Mto, qs);
+  // bodies: 0 the Moon, 1 Mars, 2 the Earth; the change runs from body Mf to body Mto
+  vec3 wf = vec3(Mf < 0.5 ? 1.0 : 0.0, Mf > 0.5 && Mf < 1.5 ? 1.0 : 0.0, Mf > 1.5 ? 1.0 : 0.0);
+  vec3 wt = vec3(Mto < 0.5 ? 1.0 : 0.0, Mto > 0.5 && Mto < 1.5 ? 1.0 : 0.0, Mto > 1.5 ? 1.0 : 0.0);
+  vec3 wb = mix(wf, wt, qs);
+  float e = wb.z;
   float lift = sin(PI * q) * (0.05 + 0.22 * rnd * rnd);
   float sw = sin(PI * q) * (rnd - 0.5) * 0.9;
   vec3 ax = normalize(cross(Mo, n) + vec3(1e-4));
@@ -1023,13 +1047,14 @@ void main() {
   vec2 uv = vec2(atan(n.x, n.z) / (2.0 * PI) + 0.5, 0.5 - asin(n.y) / PI);
   vec3 cm = textureLod(Tm, uv, 0.0).rgb;
   vec4 ce = textureLod(Te, uv, 0.0);
+  vec3 ca = textureLod(Ta, uv, 0.0).rgb;
   float air = kind >= 1.0 ? 1.0 : 0.0;
-  float r = mix(0.78 + 0.012 * (cm.r - 0.5), 1.0 + 0.008 * ce.a, e) + lift + 0.014 * h + air * (0.03 + 0.012 * rnd) * e;
+  float r = dot(wb, vec3(0.78 + 0.012 * (cm.r - 0.5), 0.88 + 0.01 * (ca.r - 0.5), 1.0 + 0.008 * ce.a)) + lift + 0.014 * h + air * (0.03 + 0.012 * rnd) * (e + 0.6 * wb.y);
   vec3 wp = Rm * (nn * r), N3 = Rm * nn;
   float persp = 6.0 / (6.0 - wp.z);
   gl_Position = vec4(wp.x * Asp.x * persp, wp.y * Asp.y * persp, -wp.z * 0.2, 1.0);
   // the hidden half: points behind the disc are not drawn
-  float rad = mix(0.78, 1.0, e);
+  float rad = dot(wb, vec3(0.78, 0.88, 1.0));
   bool hidden = wp.z < 0.0 && length(wp.xy) < rad * 0.985;
   vec3 sun = normalize(vec3(-0.62, 0.32, 0.72));
   float lam = dot(N3, sun), facing = max(N3.z, 0.0);
@@ -1041,11 +1066,13 @@ void main() {
   earth += vec3(1.0, 0.72, 0.38) * city * (1.0 - smoothstep(-0.2, 0.02, lam)) * 0.55;
   float rim = pow(1.0 - facing, 4.0);
   earth += vec3(0.22, 0.45, 1.0) * rim * 0.4 * smoothstep(-0.35, 0.4, lam);
-  vec3 c = mix(moon, earth, e);
+  vec3 mars = pow(ca, vec3(2.4)) * (smoothstep(-0.08, 0.3, lam) * 1.45 + 0.02);
+  mars += vec3(0.8, 0.42, 0.22) * pow(1.0 - facing, 4.0) * 0.12 * smoothstep(-0.3, 0.4, lam);   // thin dusty air
+  vec3 c = wb.x * moon + wb.y * mars + wb.z * earth;
   c *= 1.0 + 0.3 * h; c += vec3(0.55, 0.85, 1.0) * min(front, 1.0) * 0.35;
   c += vec3(0.6, 0.8, 1.0) * sin(PI * q) * 0.12 * rnd;                   // a faint glow while a point is in the air
   al = 1.0;
-  if (air > 0.5) { c = vec3(0.35, 0.6, 1.0) * pow(1.0 - facing, 3.0) * smoothstep(-0.4, 0.5, lam) * 0.9 * e; al = 0.0; }   // the air only adds light
+  if (air > 0.5) { c = (vec3(0.35, 0.6, 1.0) * e + vec3(0.8, 0.5, 0.3) * 0.35 * wb.y) * pow(1.0 - facing, 3.0) * smoothstep(-0.4, 0.5, lam) * 0.9; al = 0.0; }   // the air only adds light
   col = c;
   gl_PointSize = hidden ? 0.0 : Px * (0.85 + 0.35 * rnd + lift * 3.0) * persp;
 }`;
@@ -1060,7 +1087,7 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
     const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
     gl.useProgram(pr);
-    const U = {}; ['Rm', 'Asp', 'T', 'Px', 'Mt', 'Mf', 'Mto', 'Mo', 'N', 'S', 'Tm', 'Te'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
+    const U = {}; ['Rm', 'Asp', 'T', 'Px', 'Mt', 'Mf', 'Mto', 'Mo', 'N', 'S', 'Tm', 'Ta', 'Te'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
 
     const small = matchMedia('(pointer: coarse)').matches || innerWidth < 761, low = !!window.LOWPOWER, still = reduce;
     const NP = low ? 3500 : small ? 9000 : 30000, NA = Math.round(NP * 0.08), NS = low ? 120 : 400;
@@ -1088,7 +1115,7 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); kick(); };
       im.src = (root.dataset.root || '') + 'img/' + file;
     };
-    gl.uniform1i(U.Tm, 0); gl.uniform1i(U.Te, 1);
+    gl.uniform1i(U.Tm, 0); gl.uniform1i(U.Te, 1); gl.uniform1i(U.Ta, 2);
 
     const nOut = fig.querySelector('[data-wv-n]'), hint = fig.querySelector('.hint');
     const CAP = 8;
@@ -1096,12 +1123,17 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
     let state = 0, mFrom = 0, mTo = 0, mT = -99, mO = [0, 0, 1];
     let yaw = 0, pitch = 0.12, vy = 0, vp = 0, spin = 0;
     const S = [];   // { d: [x,y,z], t }
+    // the cycle: the Moon, Mars, the Earth, and back to the Moon
+    const NAMES = ja ? ['月', '火星', '地球'] : ['the Moon', 'Mars', 'the Earth'], RAD = [0.78, 0.88, 1.0];
+    let bodyEl = fig.querySelector('.gl-body');
+    if (!bodyEl && nOut && nOut.parentElement) { bodyEl = document.createElement('span'); bodyEl.className = 'gl-body'; nOut.parentElement.insertBefore(bodyEl, hint || null); }
     const label = () => {
-      if (hint) hint.textContent = ja ? (state ? 'タップすると波が生まれ，月に戻る' : 'タップすると波が生まれ，月が地球になる')
-        : (state ? 'Tap: a wave, and back to the Moon' : 'Tap: a wave, and the Moon becomes the Earth');
+      const now = NAMES[state], next = NAMES[(state + 1) % 3];
+      if (bodyEl) bodyEl.textContent = ja ? now : now.replace(/^the /, '').replace(/^./, c => c.toUpperCase());
+      if (hint) hint.textContent = ja ? `タップすると波が生まれ，${now}が${next}になる` : `Tap: a wave, and ${now} becomes ${next}`;
     };
-    cv.setAttribute('aria-label', ja ? '粒子でできた月．触れると減衰しない波が球面を走り，そこから粒子が舞い上がって地球へと形を変える．もう一度触れると月に戻る．'
-      : 'The Moon made of points. A touch sends a wave round it that never fades, and from there the points lift and settle as the Earth; touch again for the Moon.');
+    cv.setAttribute('aria-label', ja ? '粒子でできた月．触れると減衰しない波が球面を走り，そこから粒子が舞い上がって火星へ，次に地球へ，そして月へと形を変える．'
+      : 'The Moon made of points. A touch sends a wave round it that never fades, and from there the points lift and settle as Mars, then the Earth, then the Moon again.');
     label();
     const size = () => {
       dpr = Math.min(devicePixelRatio || 1, small ? 1.5 : 1.5) * (low ? 0.8 : 1);
@@ -1139,7 +1171,7 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
     const kick = () => { if (!raf && (visible || still)) raf = requestAnimationFrame(draw); };
     // the point of the sphere under a point of the picture (or the nearest point on its edge)
     const onSphere = (cx, cy) => {
-      const rad = (state ? 1 : 0.78) * R() * H;
+      const rad = RAD[state] * R() * H;
       let x = (cx - W / 2) / rad, y = (H / 2 - cy) / rad; const l = Math.hypot(x, y); if (l > 0.999) { x /= l * 1.001; y /= l * 1.001; }
       const z = Math.sqrt(Math.max(0, 1 - x * x - y * y)), M = rot();
       // inverse of the turn (its transpose), column-major
@@ -1151,8 +1183,8 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
       if (S.length >= CAP) S.shift();
       S.push({ d, t: t + 0.0 });
       if (nOut) nOut.textContent = ja ? `波 ${total}` : `${total} wave${total === 1 ? '' : 's'}`;
-      if (morph && still) { state = 1 - state; mFrom = mTo = state; label(); }
-      else if (morph && t - mT > 3.4) { mFrom = state; state = 1 - state; mTo = state; mT = t; mO = d; label(); }
+      if (morph && still) { state = (state + 1) % 3; mFrom = mTo = state; label(); }
+      else if (morph && t - mT > 3.4) { mFrom = state; state = (state + 1) % 3; mTo = state; mT = t; mO = d; label(); }
       kick();
     };
     // a tap starts a wave (and the change); a drag turns the globe. On a touch screen only sideways drags turn it, so the page still scrolls
@@ -1180,13 +1212,13 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
       if (!auto || !visible || still) return;
       seen++;
       if (seen === 2 || seen === 4) tap(W * (0.4 + 0.2 * Math.random()), H * (0.4 + 0.2 * Math.random()), false);
-      if (seen === 3 || seen === 7) tap(W * 0.45, H * 0.45, true);
+      if (seen === 3 || seen === 7 || seen === 11) tap(W * 0.45, H * 0.45, true);
     }, 2500);
     new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) { last = 0; kick(); } }).observe(cv);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = 0; kick(); } });
     let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { size(); kick(); }, 150); });
     size();
-    tex(0, 'globe-moon.webp'); tex(1, 'globe-earth.webp');
+    tex(0, 'globe-moon.webp'); tex(1, 'globe-earth.webp'); tex(2, 'globe-mars.webp');
     fig.classList.add('globe');
     return true;
   };
