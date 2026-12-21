@@ -1289,3 +1289,8 @@ h1, h2, .hook, .who .big { text-wrap: balance; }
 /* gold sparks 2026-12-20 */
 .go-spark { position: absolute; width: 3px; height: 3px; border-radius: 50%; pointer-events: none; z-index: 2;
   background: radial-gradient(circle, #fff6d8 0, #f2cf7c 45%, rgba(201, 157, 69, 0) 75%); box-shadow: 0 0 6px 1px rgba(240, 200, 110, .55); }
+
+/* the newest post on X, first in the works list (js/latest.js) */
+.th-list .latest .i { color: #e8c070; opacity: 1; }
+.th-list .latest[aria-pressed=true] .i { color: #7a5a22; }
+@media (max-width: 900px) { .th-list .latest b::before { content: attr(data-new) ' · '; font-size: 11px; color: #e8c070; } .th-list .latest[aria-pressed=true] b::before { color: #7a5a22; } }

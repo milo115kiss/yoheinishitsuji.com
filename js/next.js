@@ -7,7 +7,9 @@
   const W = window.SHADER_WORKS || {};
   const S = window.Stage || { set() {}, veil() {}, pause() {}, paused: () => false, ok: false };
   const ja = root.lang === 'ja';
-  const still = k => 'url(' + (root.dataset.root || '') + 'img/still/' + k + '.webp)';
+  const LATEST = W.latest ? window.SHADER_LATEST : null;
+  const still = k => 'url(' + (root.dataset.root || '') + 'img/still/' + k + '.webp'
+    + (k === 'latest' && LATEST ? '?v=' + encodeURIComponent(LATEST.id) : '') + ')';
 
   /* ---------- header turns solid once you scroll ---------- */
   const bar = document.querySelector('.top');
@@ -362,6 +364,22 @@
     };
     requestAnimationFrame(step);
   };
+  // the newest post on X (js/latest.js) goes first in the list, marked as new, and opens the theatre
+  const thList = th && th.querySelector('.th-list');
+  if (LATEST && thList && !thList.querySelector('[data-pick="latest"]')) {
+    const title = LATEST.title && LATEST.title !== 'untitled' ? LATEST.title : (ja ? '無題' : 'untitled');
+    const n = [...LATEST.code].length, d = new Date(LATEST.date + 'T00:00:00');
+    const day = isNaN(d) ? '' : ja ? `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日` : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.type = 'button'; b.className = 'latest'; b.dataset.pick = 'latest'; b.setAttribute('aria-pressed', 'false');
+    b.dataset.new = ja ? '最新' : 'New';
+    b.dataset.cap = ja ? `いちばん新しい作品．${day ? day + 'にXに投稿．' : ''}${n}文字．` : `The newest, posted on X${day ? ' on ' + day : ''}. ${n} characters.`;
+    const sp = (cls, text) => { const e = document.createElement(cls ? 'span' : 'b'); if (cls) e.className = cls; e.textContent = text; return e; };
+    const tb = sp('', title); tb.dataset.new = b.dataset.new;
+    b.append(sp('mono i', b.dataset.new), tb, sp('mono n', String(n)));
+    li.append(b); thList.prepend(li);
+    const nowEl = document.querySelector('[data-now]'); if (nowEl) nowEl.dataset.t_latest = title;
+  }
   if (th) {
     const btns = [...th.querySelectorAll('[data-pick]')];
     const q = s => th.querySelector(s);

@@ -118,6 +118,10 @@
       code: 'for(float i,g,e,s;++i<60.;o.rgb+=hsv(.1,e*.4,s/2e3)){vec3 p=vec3((FC.xy-.5*r)/r.y*1.5*(cos(t*.5)*.5+1.5),g-.6);p.zy*=rotate2D(t*.5);s=1.;for(int i;i++<15;p=vec3(3,5,1)-abs(abs(p)*e-vec3(4,2,2)))s*=e=max(1.005,8./dot(p,p));g+=mod(length(p.zx),p.y)/s;s=log(s)/g;}'
     }
   };
+  // the newest post, from js/latest.js (written by the latest-shader workflow from a post on X)
+  const LATEST = window.SHADER_LATEST;
+  if (LATEST && typeof LATEST.code === 'string' && /^https:\/\/x\.com\/YoheiNishitsuji\/status\/\d+$/.test(LATEST.post))
+    WORKS.latest = { post: LATEST.post, code: LATEST.code };
   window.SHADER_WORKS = WORKS;
   // the frame each piece was posted in (width / height, from the videos on X); others are 16:9
   window.SHADER_AR = { hl01: 1, hl02: 1, hl03: 1, hl04: 1, hl05: 1, hl06: 1, hl07: 566 / 365, hl08: 1, hl09: 1,

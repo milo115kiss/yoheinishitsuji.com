@@ -1,0 +1,69 @@
+# Put a #つぶやきGLSL post on the home page as the newest work (first in "Your multiverse").
+# Started from the iPhone share sheet (a Shortcut that sends the post's link here),
+# or by hand: Actions > Latest shader > Run workflow, and paste the post's link.
+# Only posts by @YoheiNishitsuji are taken, and only if the code compiles as a twigl
+# "geekest (300 es)" piece. The post's text comes from X's public embed endpoint.
+name: Latest shader
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Link to the post on X
+        required: true
+        type: string
+      dry_run:
+        description: Only show what would be published
+        required: false
+        type: boolean
+        default: false
+  push:                     # a change to the updater runs its self-test only
+    branches: [main]
+    paths:
+      - .github/workflows/latest-shader.yml
+      - .github/scripts/latest_shader.py
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: latest-shader
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      glsl_zero_init: 'true'   # WebGL zero-initialises variables; make Mesa do the same
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Mesa (software GL) to check and render the shader
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 > /dev/null
+          python3 -m pip install -q --user moderngl numpy pillow
+      - name: Self-test (every piece on the site compiles)
+        run: xvfb-run -a python3 .github/scripts/latest_shader.py --self-test .
+      - name: Read the post and check its code
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          POST_URL: ${{ inputs.url }}
+          DRY: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: xvfb-run -a python3 .github/scripts/latest_shader.py "$POST_URL" . $DRY
+      - name: Commit and publish
+        if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain -- js/latest.js img/still/latest.webp)" ]; then
+            echo "This post is already the latest."; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add js/latest.js img/still/latest.webp
+          git commit -m "Latest shader: $(grep -o 'https://x.com/YoheiNishitsuji/status/[0-9]*' js/latest.js | head -1)"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
+          # pushes made with the workflow's own token may not start a Pages build by themselves
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" || echo "Pages build request failed; it will go out with the next push."

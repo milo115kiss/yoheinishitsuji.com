@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Put one of Yohei's #つぶやきGLSL posts on the site as the "latest" shader.
+
+    python3 latest_shader.py URL SITE_DIR [--dry-run]
+    python3 latest_shader.py --self-test SITE_DIR      # every piece in js/shader.js must compile
+
+The post's text is read from X's public embed endpoint (publish.twitter.com/oembed),
+the same one any site uses to embed a post; no account or key is needed.
+
+Only posts by @YoheiNishitsuji are taken. The code has to compile as a twigl
+"geekest (300 es)" piece (the same wrapper js/shader.js uses), checked with Mesa,
+before anything is written. Writes js/latest.js and img/still/latest.webp.
+Needs: moderngl, numpy, pillow, a Mesa GL (run under xvfb-run, glsl_zero_init=true).
+"""
+import html, json, re, sys, time, urllib.parse, urllib.request
+from pathlib import Path
+
+ACCOUNT = 'YoheiNishitsuji'
+MAX_CODE = 1200          # a post is at most 280 characters; this is only a guard
+UA = 'site-latest-shader/1.0 (+https://yoheinishitsuji.com)'
+DIRECTIVES = {'define', 'undef', 'if', 'ifdef', 'ifndef', 'else', 'elif', 'endif', 'pragma', 'extension', 'line'}
+
+
+def fail(msg):
+    print('::error::' + msg)
+    sys.exit(1)
+
+
+def status_id(url):
+    u = urllib.parse.urlsplit(url.strip())
+    if u.scheme not in ('http', 'https'):
+        fail('Not a link to a post: ' + url)
+    host = (u.hostname or '').lower()
+    if host not in ('x.com', 'www.x.com', 'mobile.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com'):
+        fail('Not a link to a post on X: ' + url)
+    m = re.match(r'^/([A-Za-z0-9_]{1,15})/status(?:es)?/(\d{5,25})(?:/|$)', u.path)
+    if not m:
+        fail('Not a link to a post: ' + url)
+    if m.group(1).lower() not in (ACCOUNT.lower(), 'i'):
+        fail(f'Only posts by @{ACCOUNT} are taken (this link names @{m.group(1)}).')
+    return m.group(2)
+
+
+def oembed(sid):
+    q = urllib.parse.urlencode({'url': f'https://twitter.com/{ACCOUNT}/status/{sid}', 'omit_script': '1',
+                                'dnt': 'true', 'lang': 'en', 'hide_thread': 'true'})
+    req = urllib.request.Request('https://publish.twitter.com/oembed?' + q, headers={'User-Agent': UA})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 404):
+                fail(f'X did not give the post (HTTP {e.code}). Is it public, and not deleted?')
+            err = e
+        except Exception as e:  # network
+            err = e
+        time.sleep(3 * (attempt + 1))
+    fail(f'Could not reach X: {err}')
+
+
+def text_of(blockquote):
+    """The post's text from the embed HTML: links become their text, <br> a new line,
+    hashtags and the picture/video link go (a hashtag that is a GLSL directive stays)."""
+    m = re.search(r'<p\b[^>]*>(.*?)</p>', blockquote, re.S)
+    if not m:
+        fail('The embed had no text.')
+    p = m.group(1)
+    p = re.sub(r'<br\s*/?>', '\n', p, flags=re.I)
+
+    def anchor(a):
+        href, inner = a.group(1), html.unescape(re.sub(r'<[^>]+>', '', a.group(2)))
+        if '/hashtag/' in href:
+            return inner if inner[1:].lower() in DIRECTIVES else ' '
+        if re.match(r'^(pic\.(twitter|x)\.com/|https?://t\.co/)', inner):
+            return ' '
+        return inner
+    p = re.sub(r'<a\b[^>]*href="([^"]*)"[^>]*>(.*?)</a>', anchor, p, flags=re.S)
+    p = html.unescape(re.sub(r'<[^>]+>', '', p))
+    p = p.replace('\u00a0', ' ').replace('\u200b', '')
+    return '\n'.join(l.strip() for l in p.split('\n'))
+
+
+def date_of(blockquote):
+    links = re.findall(r'<a\b[^>]*>([^<]*)</a>\s*</blockquote>', blockquote)
+    if links:
+        try:
+            return time.strftime('%Y-%m-%d', time.strptime(links[-1].strip(), '%B %d, %Y'))
+        except ValueError:
+            pass
+    return time.strftime('%Y-%m-%d', time.gmtime())
+
+
+def wrapper(site):
+    """The same wrapper js/shader.js compiles every piece in (twigl geekest 300 es)."""
+    js = (site / 'js/shader.js').read_text()
+    env = re.search(r'const ENV = `(.*?)`;', js, re.S)
+    wrap = re.search(r'const wrap = code => `(.*?)`;', js, re.S)
+    if not env or not wrap:
+        fail('js/shader.js no longer has ENV / wrap where this script expects them.')
+    tpl = wrap.group(1).replace('${ENV}', env.group(1))
+    return lambda code: tpl.replace('${code}', code)
+
+
+class GL:
+    VERT = '#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0,1);}'
+
+    def __init__(self):
+        import moderngl, numpy as np
+        self.np, self.ctx = np, moderngl.create_standalone_context(require=330)
+        print('GL:', self.ctx.info['GL_RENDERER'], flush=True)
+        self.vbo = self.ctx.buffer(np.array([-1, -1, 3, -1, -1, 3], dtype='f4').tobytes())
+
+    def compile(self, frag):
+        try:
+            return self.ctx.program(vertex_shader=self.VERT, fragment_shader=frag), None
+        except Exception as e:
+            return None, str(e)
+
+    def render(self, prog, w, h, t, out):
+        from PIL import Image
+        fbo = self.ctx.simple_framebuffer((w, h)); fbo.use()
+        for name, val in (('r', (w, h)), ('m', (0.0, 0.0)), ('t', t), ('f', 0.0), ('s', 0.0)):
+            if name in prog:
+                prog[name].value = val
+        vao = self.ctx.vertex_array(prog, [(self.vbo, '2f', 'a')])
+        fbo.clear(0, 0, 0, 1); vao.render(); self.ctx.finish()
+        img = Image.frombytes('RGBA', (w, h), fbo.read(components=4)).transpose(Image.FLIP_TOP_BOTTOM).convert('RGB')
+        img.save(out, quality=78, method=6)
+        return float(self.np.asarray(img).mean())
+
+
+def candidates(text):
+    """Code, title pairs: the whole text first, then with lines dropped from the start
+    (a title) and the end (a caption), longest code first."""
+    lines = [l for l in text.split('\n')]
+    out = []
+    n = len(lines)
+    for a in range(n):
+        for b in range(n, a, -1):
+            code = '\n'.join(lines[a:b]).strip()
+            if len(code) < 20 or (';' not in code):
+                continue
+            title = next((l for l in lines[:a] if l.strip()), '').strip()
+            out.append((code, title))
+    out.sort(key=lambda c: -len(c[0]))
+    return out
+
+
+def self_test(site):
+    js = (site / 'js/shader.js').read_text()
+    wrap, gl, bad = wrapper(site), GL(), 0
+    for k, code in re.findall(r"\n    (\w+): \{\n      post: '[^']*',\n      code: '([^']*)'", js):
+        _, err = gl.compile(wrap(code.replace("\\'", "'")))
+        print(k, 'ok' if not err else 'FAIL ' + err[:200]); bad += bool(err)
+    sys.exit(1 if bad else 0)
+
+
+def main(argv):
+    if argv[:1] == ['--self-test']:
+        return self_test(Path(argv[1]))
+    dry = '--dry-run' in argv
+    url, site = [a for a in argv if a != '--dry-run'][:2]
+    site = Path(site)
+    sid = status_id(url)
+    data = oembed(sid)
+    author = (data.get('author_url') or '').rstrip('/').rsplit('/', 1)[-1]
+    if author.lower() != ACCOUNT.lower():
+        fail(f'Only posts by @{ACCOUNT} are taken (this post is by @{author or "?"}).')
+    bq = data.get('html') or ''
+    if dry:
+        print('--- embed html ---\n' + bq + '\n------------------')
+    text = text_of(bq)
+    print('--- post text ---\n' + text + '\n-----------------')
+    wrap, gl = wrapper(site), GL()
+    chosen, first_err = None, None
+    for code, title in candidates(text):
+        if len(code) > MAX_CODE:
+            continue
+        prog, err = gl.compile(wrap(code))
+        if prog:
+            chosen = (code, title, prog); break
+        first_err = first_err or err
+    if not chosen:
+        fail('No twigl (geekest 300 es) code that compiles was found in the post.'
+             + (' First error: ' + first_err.strip().splitlines()[0][:300] if first_err else ''))
+    code, title, prog = chosen
+    title = title[:80] or 'untitled'
+    entry = {'id': sid, 'post': f'https://x.com/{ACCOUNT}/status/{sid}', 'title': title,
+             'date': date_of(bq), 'code': code}
+    print('--- chosen ---'); print(json.dumps(entry, ensure_ascii=False, indent=1))
+    print(f'{len(code)} characters')
+    still = site / 'img/still/latest.webp'
+    out = Path('/tmp/latest.webp') if dry else still
+    t0 = time.time()
+    mean = gl.render(prog, 1280, 720, 3.0, out)
+    print(f'still: {out} mean={mean:.1f} ({time.time() - t0:.1f}s)')
+    if mean < 1:
+        print('::warning::The still came out black in Mesa; it may still run in browsers.')
+    if dry:
+        return
+    js = ('/* Written by .github/workflows/latest-shader.yml from a post on X. Not edited by hand. */\n'
+          'window.SHADER_LATEST = ' + json.dumps(entry, ensure_ascii=True).replace('</', '<\\/') + ';\n')
+    (site / 'js/latest.js').write_text(js)
+    print('wrote js/latest.js and img/still/latest.webp')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])
