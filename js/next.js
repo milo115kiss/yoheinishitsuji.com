@@ -1018,11 +1018,11 @@ precision mediump float;
 in vec3 col; in float al; out vec4 o;
 void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1.0) discard;
   float k = 1.0 - d * d; vec3 c = col / (1.0 + col * 0.5); o = vec4(pow(c, vec3(1.0 / 2.2)) * k, k * al); }`;
-    const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(x)); return null; } return x; };
+    const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(x)); const hh = fig.querySelector('.hint'); if (hh) hh.textContent = 'GLDBG ' + (gl.getShaderInfoLog(x) || '').slice(0, 300); return null; } return x; };
     const vs = sh(gl.VERTEX_SHADER, VS), fs = sh(gl.FRAGMENT_SHADER, FS);
     if (!vs || !fs) return false;
     const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { const hh = fig.querySelector('.hint'); if (hh) hh.textContent = 'GLDBG link ' + (gl.getProgramInfoLog(pr) || '').slice(0, 300); return false; }
     gl.useProgram(pr);
     const U = {}; ['Rm', 'Asp', 'T', 'Px', 'Mt', 'Mf', 'Mto', 'Mo', 'N', 'S', 'Tm', 'Te'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
 
