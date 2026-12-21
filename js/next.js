@@ -1005,7 +1005,7 @@ precision highp float;
 in vec4 a;                 // xyz: direction on the sphere, w: 0..1 random (2..3 = air, 4..5 = a star)
 uniform mat3 Rm;           // turn of the globe
 uniform vec2 Asp;          // x scale, y scale (clip space per unit of radius)
-uniform float T, Px, Mt, Mf, Mto;
+uniform float T, Px, Mt, Mf, Mto, Under;   // Under: 1 for the soft layer drawn first under the points
 uniform vec3 Mo;           // where the change started
 uniform int N;
 uniform vec4 S[8];         // waves: direction xyz, born (s)
@@ -1017,7 +1017,7 @@ void main() {
   float w = a.w, kind = floor(w * 0.5); float rnd = fract(w);
   if (kind >= 2.0) {          // a still, faint star behind
     vec2 qd = a.xy / Asp;   // none inside the disc
-    gl_Position = vec4(a.x, a.y, 0.99, 1.0); gl_PointSize = dot(qd, qd) < 1.05 ? 0.0 : Px * (0.6 + 0.8 * rnd);
+    gl_Position = vec4(a.x, a.y, 0.99, 1.0); gl_PointSize = (dot(qd, qd) < 1.05 || Under > 0.5) ? 0.0 : Px * (0.6 + 0.8 * rnd);
     col = vec3(0.75, 0.8, 0.9) * (0.25 + 0.5 * rnd * rnd) * (0.8 + 0.2 * sin(T * (0.5 + rnd) + rnd * 40.0)); al = 1.0; return;
   }
   vec3 n = normalize(a.xyz);
@@ -1086,19 +1086,25 @@ void main() {
   if (air > 0.5) { c = (vec3(0.35, 0.6, 1.0) * e + vec3(0.8, 0.5, 0.3) * 0.35 * wb.y) * pow(1.0 - facing, 3.0) * smoothstep(-0.4, 0.5, lam) * 0.9; al = 0.0; }   // the air only adds light
   col = c;
   gl_PointSize = hidden ? 0.0 : Px * (0.95 + 0.12 * rnd + env * 0.5 * rnd) * persp;
+  // the soft layer: the same points, larger and a little dimmer, drawn first so no dark gaps show between
+  // the points at rest (it fades out while the points scatter)
+  if (Under > 0.5) {
+    if (air > 0.5 || env > 0.3 || hidden) gl_PointSize = 0.0;
+    else { gl_PointSize *= 1.8; col *= 0.82 * (1.0 - env / 0.3); }
+  }
 }`;
     const FS = `#version 300 es
 precision mediump float;
 in vec3 col; in float al; out vec4 o;
 void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1.0) discard;
-  float k = 1.0 - d * d; vec3 c = col / (1.0 + col * 0.5); o = vec4(pow(c, vec3(1.0 / 2.2)) * k, k * al); }`;
+  float k = 1.0 - smoothstep(0.55, 1.0, d); vec3 c = col / (1.0 + col * 0.5); o = vec4(pow(c, vec3(1.0 / 2.2)) * k, k * al); }`;
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(x)); return null; } return x; };
     const vs = sh(gl.VERTEX_SHADER, VS), fs = sh(gl.FRAGMENT_SHADER, FS);
     if (!vs || !fs) return false;
     const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
     gl.useProgram(pr);
-    const U = {}; ['Rm', 'Asp', 'T', 'Px', 'Mt', 'Mf', 'Mto', 'Mo', 'N', 'S', 'Tm', 'Ta', 'Te'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
+    const U = {}; ['Rm', 'Asp', 'T', 'Px', 'Mt', 'Mf', 'Mto', 'Mo', 'N', 'S', 'Tm', 'Ta', 'Te', 'Under'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
 
     const small = matchMedia('(pointer: coarse)').matches || innerWidth < 761, low = !!window.LOWPOWER, still = reduce;
     const NP = low ? 3500 : small ? 9000 : 30000, NA = Math.round(NP * 0.08), NS = low ? 120 : 400;
@@ -1109,7 +1115,14 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
     for (let i = 0; i < NS; i++) put(Math.random() * 2 - 1, Math.random() * 2 - 1, 0, 4 + Math.random() * 0.999);   // stars first, behind
     // evenly spread (a Fibonacci sphere), each point nudged a little so no regular pattern shows
     const jit = 0.45 / Math.sqrt(NP);
-    for (let i = 0; i < NP; i++) { const y = Math.max(-1, Math.min(1, 1 - 2 * (i + 0.5) / NP + (Math.random() - 0.5) * jit)), r = Math.sqrt(1 - y * y), t = G * i + (Math.random() - 0.5) * jit * 2 / Math.max(r, 0.05); put(Math.cos(t) * r, y, Math.sin(t) * r, Math.random() * 0.999); }
+    // (the nudge is a small step along the surface, the same size everywhere, so the poles get no holes)
+    for (let i = 0; i < NP; i++) {
+      const y = 1 - 2 * (i + 0.5) / NP, r = Math.sqrt(1 - y * y), t = G * i;
+      let x = Math.cos(t) * r, z = Math.sin(t) * r, yy = y;
+      const ax = Math.random() - 0.5, ay = Math.random() - 0.5, az = Math.random() - 0.5, dd = ax * x + ay * yy + az * z;
+      x += (ax - dd * x) * jit; yy += (ay - dd * yy) * jit; z += (az - dd * z) * jit;
+      const l = Math.hypot(x, yy, z); put(x / l, yy / l, z / l, Math.random() * 0.999);
+    }
     for (let i = 0; i < NA; i++) { const y = 1 - 2 * (i + 0.5) / NA, r = Math.sqrt(1 - y * y), t = G * i * 1.7; put(Math.cos(t) * r, y, Math.sin(t) * r, 2 + Math.random() * 0.999); }
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
@@ -1172,11 +1185,12 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
       gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniformMatrix3fv(U.Rm, false, rot()); gl.uniform2f(U.Asp, sx, sy); gl.uniform1f(U.T, t);
       const spacing = Math.sqrt(Math.PI * (r * H) ** 2 / (NP / 2));
-      gl.uniform1f(U.Px, Math.max(1.4, Math.min(4.2, spacing * 1.25)) * dpr);
+      gl.uniform1f(U.Px, Math.max(1.5, Math.min(4.8, spacing * 1.45)) * dpr);   // points overlap a little, so no dark gaps show
       gl.uniform1f(U.Mt, mT); gl.uniform1f(U.Mf, mFrom); gl.uniform1f(U.Mto, mTo); gl.uniform3fv(U.Mo, mO);
       S.forEach((q, i) => sv.set([q.d[0], q.d[1], q.d[2], q.t], i * 4));
       gl.uniform1i(U.N, S.length); gl.uniform4fv(U.S, sv);
-      gl.drawArrays(gl.POINTS, 0, NP + NA + NS);
+      gl.uniform1f(U.Under, 1); gl.drawArrays(gl.POINTS, 0, NS + NP);
+      gl.uniform1f(U.Under, 0); gl.drawArrays(gl.POINTS, 0, NP + NA + NS);
       if (visible && !still && !document.hidden) raf = requestAnimationFrame(draw);
     };
     const kick = () => { if (!raf && (visible || still)) raf = requestAnimationFrame(draw); };
