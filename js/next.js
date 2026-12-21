@@ -992,13 +992,14 @@
      A field of points; every touch starts a circular wave whose height never weakens.
      Old waves are never removed (beyond a cap the oldest one folds into the newest), so the
      field keeps the interference of everything that has happened in it. ---------- */
-  /* ---------- the wave figure as moon to earth (2026-12-21): the Moon drawn as points on a grid, like a display.
-     The grid cells light up where the highlands are, stay dim on the maria, and trace the big craters as rings;
-     thin dotted meridians and parallels run round it, and the far side shows faintly through. A tap sends a bright ring
-     across the grid that never quite fades, and from that spot the points scatter in a cloud and gather again as the
-     Earth, its continents lit on the same grid; the next tap brings the Moon back. One colour (cyan) with a faint
-     magenta in flight. It turns slowly; drag sideways (or with a mouse, any way) to turn it. One WebGL draw of points;
-     fewer points on a phone and fewer again on a weak one. Reduced motion gets one still frame. ---------- */
+  /* ---------- the wave figure as moon to earth (2026-12-21): the Earth near and the Moon far off, both drawn as
+     points on a grid like a display (the Earth's land lit; the Moon's highlands lit, its maria dark, its big craters
+     as rings, its near side to us). Dotted meridians and parallels; the far side shows faintly through; a few
+     satellites on dotted orbits. A tap sends a bright ring across the near globe, and from that spot its points come
+     loose and stream away to gather again small and far off, while the far Moon's points fly in and gather near:
+     a trip to the Moon. The next tap goes home. One colour (cyan) with a faint magenta in flight. Drag sideways (or
+     with a mouse, any way) to turn the near globe. Two WebGL draws of points (the far body uses few of them); fewer
+     points on a phone and fewer again on a weak one. Reduced motion gets one still frame. ---------- */
   const globeStart = fig => {
     const cv = fig.querySelector('canvas'); if (!cv) return false;
     const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' });
@@ -1007,86 +1008,98 @@
 precision highp float;
 in vec4 a;                 // xyz: direction on the sphere, w: 0..1 random (2..3 = a grid line, 4..5 = a star,
                            // 6..7 = a satellite: x its orbit, y where on it, z 1 for the satellite itself and 0 for its path)
-uniform mat3 Rm;           // turn of the globe
-uniform vec2 Asp;          // x scale, y scale (clip space per unit of radius)
-uniform float T, Px, Mt, Mf, Mto, Ls;   // Ls: when the last tap was (for the scan line)
-uniform vec3 Mo;           // where the change started
+uniform mat3 Rm;           // turn of this body
+uniform vec2 Asp;          // x scale, y scale (clip space per unit of the near Earth's radius)
+uniform float T, Px, Mt, Ls, B, First;   // Mt: when the trip began; Ls: the last tap; B: this body (0 the Moon, 1 the Earth); First: the first draw (stars)
+uniform vec3 P0, P1;       // this body's place before and after the trip: x, y (in Earth radii), size
+uniform vec3 Mo;           // where the trip started (the tap)
 uniform int N;
 uniform vec4 S[8];         // waves: direction xyz, born (s)
+uniform float Sb[8];       // the body each wave is on
 uniform sampler2D Tg;      // r: the Moon's brightness, g: its crater rims, b: the Earth's land
 out vec3 col; out float al;
 const float PI = 3.14159265;
 float h1(float x) { return fract(sin(x * 91.3458) * 47453.5453); }
 void main() {
   float w = a.w, kind = floor(w * 0.5); float rnd = fract(w);
+  col = vec3(0.0); al = 0.0; gl_PointSize = 0.0; gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
+  float rb = B > 0.5 ? 1.0 : 0.78;
   if (kind >= 3.0) {          // satellites: a bright point on an inclined orbit with a dotted trail behind it,
-    int o = int(a.x + 0.5);     // hidden behind the globe; the Moon has two (one polar), the Earth four (three low, one high)
-    float body = o < 2 ? 0.0 : 1.0;
-    float qg = clamp((T - Mt) / 2.0, 0.0, 1.0), eg = mix(Mf, Mto, smoothstep(0.4, 0.7, qg));
-    float envg = smoothstep(0.0, 0.3, qg) * (1.0 - smoothstep(0.55, 1.0, qg));
-    float on = (body < 0.5 ? 1.0 - eg : eg) * (1.0 - envg);   // they fade while the body changes and come back with it
+    int o = int(a.x + 0.5);     // hidden behind its body; the Moon has two (one polar), the Earth four (three low, one high)
+    if ((o < 2 ? 0.0 : 1.0) != B) return;
+    float qg = clamp((T - Mt) / 2.6, 0.0, 1.0), qgs = smoothstep(0.15, 0.85, qg);
+    float on = 1.0 - smoothstep(0.0, 0.2, qg) * (1.0 - smoothstep(0.75, 1.0, qg));   // they fade on the way and come back
+    vec2 ctr = mix(P0.xy, P1.xy, qgs); float sc = exp(mix(log(P0.z), log(P1.z), qgs));
     float OR[6] = float[6](1.25, 1.5, 1.12, 1.17, 1.32, 1.78), OI[6] = float[6](1.53, 0.5, 0.9, 1.71, 0.49, 0.14);
     float ON[6] = float[6](0.35, 1.9, 0.0, 1.05, 3.5, 5.2), OSp[6] = float[6](0.33, -0.21, 0.52, 0.47, 0.36, 0.15);
-    float rb = mix(0.78, 1.0, eg), th0 = a.y * 6.2831853, thh = T * OSp[o] + float(o) * 1.7;
+    float th0 = a.y * 6.2831853, thh = T * OSp[o] + float(o) * 1.7;
     float ang = a.z > 0.5 ? thh : th0, si = sin(OI[o]), ci = cos(OI[o]), sn = sin(ON[o]), cn = cos(ON[o]);
     vec3 v = vec3(cos(ang), 0.0, sin(ang)); v = vec3(v.x, v.z * si, v.z * ci); v = vec3(v.x * cn + v.z * sn, v.y, -v.x * sn + v.z * cn);
-    vec3 wp = Rm * (v * OR[o] * rb);
-    float persp = 6.0 / (6.0 - wp.z);
-    gl_Position = vec4(wp.x * Asp.x * persp, wp.y * Asp.y * persp, -wp.z * 0.2, 1.0);
-    float behind = wp.z < 0.0 && length(wp.xy) < rb * 0.99 ? 1.0 : 0.0;
+    vec3 wl = Rm * (v * OR[o] * rb) * sc;
+    float persp = 6.0 / (6.0 - wl.z);
+    gl_Position = vec4((ctr.x + wl.x * persp) * Asp.x, (ctr.y + wl.y * persp) * Asp.y, 0.0, 1.0);
+    float behind = wl.z < 0.0 && length(wl.xy) < rb * sc * 0.99 ? 1.0 : 0.0;
     float dt = mod((thh - th0) * sign(OSp[o]), 6.2831853) / 6.2831853, trail = dt < 0.3 ? pow(1.0 - dt / 0.3, 2.0) : 0.0;
     float b = a.z > 0.5 ? 2.4 : 0.1 + 0.9 * trail;
-    col = (a.z > 0.5 ? vec3(0.75, 1.0, 1.0) : vec3(0.25, 0.8, 1.0)) * b * on; al = 0.0;
-    gl_PointSize = (on < 0.02 || behind > 0.5) ? 0.0 : Px * (a.z > 0.5 ? 1.7 : 0.5 + 0.3 * trail) * persp;
+    col = (a.z > 0.5 ? vec3(0.75, 1.0, 1.0) : vec3(0.25, 0.8, 1.0)) * b * on;
+    float ps = Px * (a.z > 0.5 ? 1.7 : 0.5 + 0.3 * trail) * persp * max(sc, 0.35);
+    gl_PointSize = (on < 0.02 || behind > 0.5 || (a.z < 0.5 && sc < 0.3)) ? 0.0 : max(ps, 1.0);
     return;
   }
   if (kind >= 2.0) {          // a faint star behind
+    if (First < 0.5) return;
     vec2 qd = a.xy / Asp;
-    gl_Position = vec4(a.x, a.y, 0.99, 1.0); gl_PointSize = dot(qd, qd) < 1.1 ? 0.0 : Px * (0.5 + 0.6 * rnd);
+    gl_Position = vec4(a.x, a.y, 0.0, 1.0); gl_PointSize = dot(qd, qd) < 1.1 ? 0.0 : Px * (0.5 + 0.6 * rnd);
     col = vec3(0.35, 0.6, 0.7) * (0.12 + 0.3 * rnd * rnd) * (0.8 + 0.2 * sin(T * (0.5 + rnd) + rnd * 40.0)); al = 1.0; return;
   }
   vec3 n = normalize(a.xyz);
   bool line = kind >= 1.0;
-  // the change from one body to the next: starting where it was tapped, each point flies off on its own path,
-  // hangs for a moment in a loose cloud, and gathers again into the next body (about 2 s in all)
+  // the trip: starting where it was tapped, each point comes loose on its own path, streams along with the others
+  // toward the body's new place, and gathers there again (about 2.6 s in all)
   float th = acos(clamp(dot(n, Mo), -1.0, 1.0));
-  float q = clamp(((T - Mt) - th * 0.15 - rnd * 0.35) / 1.6, 0.0, 1.0);
-  float env = smoothstep(0.0, 0.32, q) * (1.0 - smoothstep(0.58, 1.0, q));
-  float qs = smoothstep(0.38, 0.62, q);
-  float e = mix(Mf, Mto, qs);   // 0 the Moon, 1 the Earth
+  float q = clamp(((T - Mt) - th * 0.12 - rnd * 0.4) / 2.0, 0.0, 1.0);
+  float env = smoothstep(0.0, 0.3, q) * (1.0 - smoothstep(0.6, 1.0, q));
+  float qs = smoothstep(0.15, 0.85, q);
+  vec2 ctr = mix(P0.xy, P1.xy, qs); float sc = exp(mix(log(P0.z), log(P1.z), qs));
+  // the far body is small: it shows only some of its points, each a little larger
+  float keep = clamp(sc * 1.6, 0.22, 1.0);
+  if (rnd > keep || (line && sc < 0.3)) return;
   vec3 off = vec3(0.0);
   if (env > 0.0) {
     vec3 rv = normalize(vec3(h1(rnd * 31.7 + a.x * 3.1), h1(rnd * 57.3 + a.y * 5.7), h1(rnd * 12.9 + a.z * 7.3)) * 2.0 - 1.0 + n * 0.7);
-    float far = 0.18 + 1.25 * pow(h1(rnd * 91.7 + a.x + a.z), 2.5);   // most stay near, a few fly far
+    float far = 0.12 + 0.8 * pow(h1(rnd * 91.7 + a.x + a.z), 2.5);   // most stay near, a few fly far
     vec3 cax = normalize(cross(rv, n) + vec3(1e-4));
     float cang = env * (h1(rnd * 7.7 + a.y) - 0.5) * 2.4;            // a little curl in flight
-    off = rv * far * env;
+    off = rv * far * env * max(P0.z, P1.z);
     off = off * cos(cang) + cross(cax, off) * sin(cang) + cax * dot(cax, off) * (1.0 - cos(cang));
+    vec2 way = P1.xy - P0.xy;   // and a streak along the way, so the cloud reads as a stream
+    off.xy += way * (h1(rnd * 17.3 + a.z) - 0.5) * 0.4 * env;
   }
-  // the waves: from each tap a bright ring runs out across the grid to the far side and back, again and again,
-  // fading to a faint ring that stays; near the ring a few cells flicker like data
+  // the waves on this body: from each tap a bright ring runs out across the grid to the far side and back,
+  // again and again, fading to a faint ring that stays; near the ring a few cells flicker like data
   float ring = 0.0, near = 0.0;
   for (int i = 0; i < 8; i++) {
     if (i >= N) break;
+    if (abs(Sb[i] - B) > 0.5) continue;
     float s = acos(clamp(dot(n, S[i].xyz), -1.0, 1.0)), age = T - S[i].w;
     if (age < 0.0) continue;
-    float p = mod(age * 0.42, 2.0 * PI), s0 = p < PI ? p : 2.0 * PI - p;   // out to the far side, then back
+    float p = mod(age * 0.42, 2.0 * PI), s0 = p < PI ? p : 2.0 * PI - p;
     float dd = (s - s0) / 0.045, g = exp(-dd * dd) * (0.3 + 0.7 * exp(-age / 7.0));
     ring += g; near += exp(-abs(s - s0) / 0.12) * exp(-age / 5.0);
   }
-  float rad = mix(0.78, 1.0, e);
-  vec3 wp = Rm * (n * rad + off), N3 = Rm * n;
-  float persp = 6.0 / (6.0 - wp.z);
-  gl_Position = vec4(wp.x * Asp.x * persp, wp.y * Asp.y * persp, -wp.z * 0.2, 1.0);
+  vec3 wl = (Rm * (n * rb) + off) * sc, N3 = Rm * n;
+  float persp = 6.0 / (6.0 - wl.z);
+  gl_Position = vec4((ctr.x + wl.x * persp) * Asp.x, (ctr.y + wl.y * persp) * Asp.y, 0.0, 1.0);
   vec2 uv = vec2(atan(n.x, n.z) / (2.0 * PI) + 0.5, 0.5 - asin(n.y) / PI);
   vec3 m = textureLod(Tg, uv, 0.0).rgb;
+  float e = B;
   // what each cell shows: the Moon by its brightness and crater rims, the Earth by its land and coast
   float hl = smoothstep(0.25, 0.5, m.r), bm = mix(0.03, 0.5 + 0.45 * (m.r - 0.6), hl) * (1.0 - m.g) + 1.7 * m.g * m.g, sm = mix(0.5, 0.85, hl) + 0.5 * m.g;
   float coast = 1.0 - abs(m.b * 2.0 - 1.0);
   float be = mix(0.07, 0.8, smoothstep(0.35, 0.65, m.b)) + 0.3 * coast, se = mix(0.45, 1.0, smoothstep(0.3, 0.6, m.b));
   float b = mix(bm, be, e), sz = mix(sm, se, e);
   vec3 hue = mix(mix(vec3(0.4, 0.75, 1.0), vec3(0.6, 1.0, 1.0), m.g), vec3(0.2, 0.95, 1.0), e);   // the crater rims a little paler
-  if (line) { b = mix(0.13, 0.2, e); sz = 0.55; hue = vec3(0.25, 0.7, 1.0); }
+  if (line) { b = mix(0.13, 0.2, e) * smoothstep(0.3, 0.6, sc); sz = 0.55; hue = vec3(0.25, 0.7, 1.0); }
   // a soft light from the upper left and a glow at the edge, so it reads as round; the far side shows faintly through
   vec3 sun = normalize(vec3(-0.55, 0.35, 0.75));
   float lam = dot(N3, sun), facing = N3.z;
@@ -1100,13 +1113,14 @@ void main() {
   c *= 1.0 + fl * (h1(rnd * 5.1 + floor(T * 14.0)) > 0.5 ? 0.9 : -0.6);
   c += vec3(0.5, 1.0, 1.0) * min(ring, 1.2) * 1.4;   // the ring itself
   // after a tap, one scan line runs down the picture
-  float sa = (T - Ls) / 1.3, sy = 1.0 - 2.0 * sa, sl = (sa > 0.0 && sa < 1.0) ? exp(-pow((wp.y * Asp.y * persp - sy) / 0.03, 2.0)) : 0.0;
+  float sa = (T - Ls) / 1.3, sy = 1.0 - 2.0 * sa, sl = (sa > 0.0 && sa < 1.0) ? exp(-pow(((ctr.y + wl.y * persp) * Asp.y - sy) / 0.03, 2.0)) : 0.0;
   c *= 1.0 + 0.8 * sl;
   c = mix(c, vec3(0.85, 0.3, 0.8) * (0.12 + 0.5 * b) * (0.5 + rnd), env * 0.5 * step(0.55, rnd));   // some points turn magenta in flight
-  if (back > 0.5) { c *= line ? 0.3 : 0.05; sz *= 0.8; }   // the far side: its grid lines show faintly through
+  if (back > 0.5) { c *= line ? 0.3 : 0.05; sz *= 0.8; }
   col = c; al = (back > 0.5 || line) ? 0.0 : 1.0;   // the far side and the grid lines only add light
-  gl_PointSize = Px * sz * (1.0 + env * 0.6 * rnd + 0.6 * min(ring, 1.0)) * persp * rad;
+  gl_PointSize = max(1.0, Px * sz * (1.0 + env * 0.6 * rnd + 0.6 * min(ring, 1.0)) * persp * rb * sc / sqrt(keep));
 }`;
+
     const FS = `#version 300 es
 precision mediump float;
 in vec3 col; in float al; out vec4 o;
@@ -1118,7 +1132,7 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
     const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
     gl.useProgram(pr);
-    const U = {}; ['Rm', 'Asp', 'T', 'Px', 'Mt', 'Mf', 'Mto', 'Mo', 'N', 'S', 'Tg', 'Ls'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
+    const U = {}; ['Rm', 'Asp', 'T', 'Px', 'Mt', 'Ls', 'B', 'First', 'P0', 'P1', 'Mo', 'N', 'S', 'Sb', 'Tg'].forEach(k => U[k] = gl.getUniformLocation(pr, k));
 
     const small = matchMedia('(pointer: coarse)').matches || innerWidth < 761, low = !!window.LOWPOWER, still = reduce;
     // the grid: cells every GS degrees (rings of latitude, each with as many cells as fit), and dotted
@@ -1131,7 +1145,6 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
       const n = Math.max(1, Math.round(360 * Math.cos(la * Math.PI / 180) / GS));
       for (let j = 0; j < n; j++) put(la, (j + 0.5) * 360 / n - 180, Math.random() * 0.999);
     }
-    const NP = pts.length / 4 - NS;
     for (let lo = -180; lo < 180; lo += GL) for (let la = -90 + GD; la < 90; la += GD) put(la, lo, 2 + Math.random() * 0.999);
     for (let la = -90 + GL; la < 90; la += GL) { const n = Math.round(360 * Math.cos(la * Math.PI / 180) / GD); for (let j = 0; j < n; j++) put(la, j * 360 / n, 2 + Math.random() * 0.999); }
     // satellites: six orbits (the shader knows each one), a dotted path of points and the satellite itself
@@ -1154,22 +1167,25 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
     gl.uniform1i(U.Tg, 0);
 
     const nOut = fig.querySelector('[data-wv-n]'), hint = fig.querySelector('.hint');
-    const CAP = 8;
+    const CAP = 8, TRIP = 2.6;
     let W = 0, H = 0, dpr = 1, raf = 0, visible = false, auto = true, total = 0, t0 = performance.now(), last = 0;
-    let state = 0, mFrom = 0, mTo = 0, mT = -99, mO = [0, 0, 1], lsT = -99;
-    let yaw = 0, pitch = 0.12, vy = 0, vp = 0, spin = 0, tilt = 0.05;
-    const S = [];   // { d: [x,y,z], t }
-    // the cycle: the Moon, the Earth, and back to the Moon
-    const NAMES = ja ? ['月', '地球'] : ['the Moon', 'the Earth'], RAD = [0.78, 1.0];
+    // state: the body that is near (1 the Earth, as at the start; 0 the Moon); from: the one that was near before the trip
+    let state = 1, from = 1, mT = -99, mO = [0, 0, 1], lsT = -99;
+    let yaw = 0, pitch = 0.12, vy = 0, vp = 0, spinE = 0, spinM = 0;
+    const S = [];   // { d: [x,y,z], t, b }
+    const NAMES = ja ? ['月', '地球'] : ['the Moon', 'the Earth'];
+    // where each body sits: near in the middle, or small and far off to the upper right (x, y in Earth radii, size)
+    const PLACE = (body, isNear) => isNear ? [0, 0, body ? 1.0 : 1.1] : [1.42, 0.72, body ? 0.2 : 0.13];
     let bodyEl = fig.querySelector('.gl-body');
     if (!bodyEl && nOut && nOut.parentElement) { bodyEl = document.createElement('span'); bodyEl.className = 'gl-body'; nOut.parentElement.insertBefore(bodyEl, hint || null); }
     const label = () => {
-      const now = NAMES[state], next = NAMES[(state + 1) % 2];
+      const now = NAMES[state];
       if (bodyEl) bodyEl.textContent = ja ? now : now.replace(/^the /, '').replace(/^./, c => c.toUpperCase());
-      if (hint) hint.textContent = ja ? `タップすると波が生まれ，${now}が${next}になる` : `Tap: a wave, and ${now} becomes ${next}`;
+      if (hint) hint.textContent = ja ? (state ? 'タップすると波が生まれ，月へ向かう' : 'タップすると波が生まれ，地球へ帰る')
+        : (state ? 'Tap: a wave, and off to the Moon' : 'Tap: a wave, and back to the Earth');
     };
-    cv.setAttribute('aria-label', ja ? '格子の上の点で描いた月．触れると光の輪が格子を走り，そこから点が舞い上がって地球へ，もう一度触れると月へと形を変える．'
-      : 'The Moon drawn as points on a grid. A touch sends a ring of light across the grid, and from there the points lift and settle as the Earth, and at the next touch as the Moon again.');
+    cv.setAttribute('aria-label', ja ? '格子の上の点で描いた地球と，遠くの月．触れると光の輪が走り，地球の点がほどけて遠ざかり，月の点が飛んできて近くに集まる．もう一度触れると地球へ帰る．'
+      : 'The Earth drawn as points on a grid, and the Moon far off. A touch sends a ring of light across it; the Earth\'s points come loose and draw away while the Moon\'s fly in and gather near. Another touch goes home.');
     label();
     const size = () => {
       dpr = Math.min(devicePixelRatio || 1, small ? 1.5 : 1.5) * (low ? 0.8 : 1);
@@ -1177,14 +1193,15 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
       cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr)); gl.viewport(0, 0, cv.width, cv.height);
     };
     const now = () => (performance.now() - t0) / 1000;
-    const R = () => 0.40;   // the Earth's radius as a share of the frame's height
-    const rot = () => {     // the globe's turn: spin about its tilted axis, then the viewer's yaw and pitch
-      const ay = spin + yaw, tl = tilt, cy = Math.cos(ay), sy = Math.sin(ay), ct = Math.cos(tl), st = Math.sin(tl), cp = Math.cos(pitch), sp = Math.sin(pitch);
-      const Ry = [cy, 0, -sy, 0, 1, 0, sy, 0, cy], Rz = [ct, st, 0, -st, ct, 0, 0, 0, 1], Rx = [1, 0, 0, 0, cp, sp, 0, -sp, cp];
-      const mul = (A, B) => { const C = new Array(9); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) C[c * 3 + r] = A[r] * B[c * 3] + A[3 + r] * B[c * 3 + 1] + A[6 + r] * B[c * 3 + 2]; return C; };
-      return mul(Rx, mul(Rz, Ry));   // column-major
+    const R = () => 0.40;   // the near Earth's radius as a share of the frame's height
+    const mul = (A, B) => { const C = new Array(9); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) C[c * 3 + r] = A[r] * B[c * 3] + A[3 + r] * B[c * 3 + 1] + A[6 + r] * B[c * 3 + 2]; return C; };
+    const rot = (ay, tl) => {   // a body's turn: spin about its tilted axis, then the viewer's pitch (column-major)
+      const cy = Math.cos(ay), sy = Math.sin(ay), ct = Math.cos(tl), st = Math.sin(tl), cp = Math.cos(pitch), sp = Math.sin(pitch);
+      return mul([1, 0, 0, 0, cp, sp, 0, -sp, cp], mul([ct, st, 0, -st, ct, 0, 0, 0, 1], [cy, 0, -sy, 0, 1, 0, sy, 0, cy]));
     };
-    const sv = new Float32Array(CAP * 4);
+    // the Earth turns on its tilted axis; the Moon, as it does, keeps the same face to us, upright, rocking a little
+    const rotOf = body => body ? rot(spinE + yaw, 0.41) : rot(spinM + yaw, 0.05);
+    const sv = new Float32Array(CAP * 4), sb = new Float32Array(CAP);
     const draw = nowMs => {
       raf = 0;
       if (low && last && nowMs - last < 32) { if (visible && !still) raf = requestAnimationFrame(draw); return; }
@@ -1192,48 +1209,49 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
       const t = still ? 0 : now();
       if (!drag) { yaw += vy * dt; pitch += vp * dt; vy *= Math.pow(0.04, dt); vp *= Math.pow(0.04, dt); }
       pitch = Math.max(-1.1, Math.min(1.1, pitch));
-      // the Earth turns on its tilted axis; the Moon, as it does, keeps the same face to us: it comes to rest
-      // upright with its near side in front, rocking a little, and is back there each time it returns
-      if (state === 1) { spin += dt * 0.07; tilt += (0.41 - tilt) * (1 - Math.exp(-dt * 0.8)); }
-      else {
-        const k = 1 - Math.exp(-dt * 0.9);
-        tilt += (0.05 - tilt) * k;
-        if (!drag) {
-          const cur = spin + yaw, tgt = Math.round(cur / (2 * Math.PI)) * 2 * Math.PI + 0.12 * Math.sin(t * 0.21);
-          spin += (tgt - cur) * k; pitch += (0.12 + 0.05 * Math.sin(t * 0.17) - pitch) * k * 0.6;
-        }
-      }
+      spinE += dt * 0.07;
+      const k = 1 - Math.exp(-dt * 0.9), cur = spinM + yaw, tgt = Math.round(cur / (2 * Math.PI)) * 2 * Math.PI + 0.12 * Math.sin(t * 0.21);
+      if (!drag || state === 1) spinM += (tgt - cur) * k;
+      if (!drag && state === 0) pitch += (0.12 + 0.05 * Math.sin(t * 0.17) - pitch) * k * 0.6;
       const r = R(), sy = 2 * r, sx = sy * H / W;
       gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniformMatrix3fv(U.Rm, false, rot()); gl.uniform2f(U.Asp, sx, sy); gl.uniform1f(U.T, t);
+      gl.uniform2f(U.Asp, sx, sy); gl.uniform1f(U.T, t);
       // the dots take a little over half the grid's step, so the grid shows
       gl.uniform1f(U.Px, Math.max(1.2, Math.min(4.2, GS * Math.PI / 180 * r * H * 0.62)) * dpr);
-      gl.uniform1f(U.Mt, mT); gl.uniform1f(U.Mf, mFrom); gl.uniform1f(U.Mto, mTo); gl.uniform3fv(U.Mo, mO); gl.uniform1f(U.Ls, lsT);
-      S.forEach((q, i) => sv.set([q.d[0], q.d[1], q.d[2], q.t], i * 4));
-      gl.uniform1i(U.N, S.length); gl.uniform4fv(U.S, sv);
-      gl.drawArrays(gl.POINTS, 0, NT);
+      gl.uniform1f(U.Mt, mT); gl.uniform3fv(U.Mo, mO); gl.uniform1f(U.Ls, lsT);
+      S.forEach((q, i) => { sv.set([q.d[0], q.d[1], q.d[2], q.t], i * 4); sb[i] = q.b; });
+      gl.uniform1i(U.N, S.length); gl.uniform4fv(U.S, sv); gl.uniform1fv(U.Sb, sb);
+      // the far body first, then the near one over it; half way through the trip they change places
+      const half = t - mT < TRIP * 0.5;
+      const order = (half ? from : state) ? [0, 1] : [1, 0];
+      order.forEach((body, i) => {
+        gl.uniform1f(U.B, body); gl.uniform1f(U.First, i === 0 ? 1 : 0);
+        gl.uniform3fv(U.P0, PLACE(body, from === body)); gl.uniform3fv(U.P1, PLACE(body, state === body));
+        gl.uniformMatrix3fv(U.Rm, false, rotOf(body));
+        gl.drawArrays(gl.POINTS, 0, NT);
+      });
       if (visible && !still && !document.hidden) raf = requestAnimationFrame(draw);
     };
     const kick = () => { if (!raf && (visible || still)) raf = requestAnimationFrame(draw); };
-    // the point of the sphere under a point of the picture (or the nearest point on its edge)
+    // the point of the near body under a point of the picture (or the nearest point on its edge)
     const onSphere = (cx, cy) => {
-      const rad = RAD[state] * R() * H;
+      const rad = (state ? 1.0 : 0.78 * 1.1) * R() * H;
       let x = (cx - W / 2) / rad, y = (H / 2 - cy) / rad; const l = Math.hypot(x, y); if (l > 0.999) { x /= l * 1.001; y /= l * 1.001; }
-      const z = Math.sqrt(Math.max(0, 1 - x * x - y * y)), M = rot();
+      const z = Math.sqrt(Math.max(0, 1 - x * x - y * y)), M = rotOf(state);
       // inverse of the turn (its transpose), column-major
       return [M[0] * x + M[1] * y + M[2] * z, M[3] * x + M[4] * y + M[5] * z, M[6] * x + M[7] * y + M[8] * z];
     };
-    const tap = (cx, cy, morph = true) => {
+    const tap = (cx, cy, trip = true) => {
       const d = onSphere(cx, cy), t = still ? 0 : now();
       total++;
       if (S.length >= CAP) S.shift();
-      S.push({ d, t: t + 0.0 }); lsT = t;
+      S.push({ d, t, b: state }); lsT = t;
       if (nOut) nOut.textContent = ja ? `波 ${total}` : `${total} wave${total === 1 ? '' : 's'}`;
-      if (morph && still) { state = (state + 1) % 2; mFrom = mTo = state; label(); }
-      else if (morph && t - mT > 2.6) { mFrom = state; state = (state + 1) % 2; mTo = state; mT = t; mO = d; label(); }
+      if (trip && still) { state = 1 - state; from = state; label(); }
+      else if (trip && t - mT > TRIP + 0.4) { from = state; state = 1 - state; mT = t; mO = d; label(); }
       kick();
     };
-    // a tap starts a wave (and the change); a drag turns the globe. On a touch screen only sideways drags turn it, so the page still scrolls
+    // a tap starts a wave (and the trip); a drag turns the near globe. On a touch screen only sideways drags turn it, so the page still scrolls
     let drag = false, sx0 = 0, sy0 = 0, px = 0, py = 0, moved = 0, downT = 0;
     cv.style.touchAction = 'pan-y';
     cv.addEventListener('pointerdown', e => { drag = true; moved = 0; downT = performance.now(); sx0 = px = e.clientX; sy0 = py = e.clientY; vy = vp = 0; try { cv.setPointerCapture(e.pointerId); } catch {} });
@@ -1252,7 +1270,7 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
       if (e.type === 'pointerup' && moved < 6 && performance.now() - downT < 600) { const r = cv.getBoundingClientRect(); auto = false; tap(e.clientX - r.left, e.clientY - r.top); }
     };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-    // until someone touches it, the Moon turns by itself and, once, becomes the Earth and back
+    // until someone touches it, the Earth turns by itself and, a little later, goes to the Moon and back
     let seen = 0;
     setInterval(() => {
       if (!auto || !visible || still) return;
