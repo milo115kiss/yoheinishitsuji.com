@@ -1137,7 +1137,7 @@ void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1
       const im = new Image(); im.decoding = 'async';
       im.onload = () => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); kick(); };
-      im.src = (root.dataset.root || '') + 'img/' + file;
+      im.src = (root.dataset.root || '') + 'img/' + file + '?v=02055ec2';   // the maps' version, so a changed map is fetched anew
     };
     gl.uniform1i(U.Tm, 0); gl.uniform1i(U.Te, 1); gl.uniform1i(U.Ta, 2);
 
