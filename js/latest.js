@@ -1,2 +1,2 @@
 /* Written by .github/workflows/latest-shader.yml from a post on X. Not edited by hand. */
-window.SHADER_LATEST = null;
+window.SHADER_LATEST = {"id": "2133917704276865373", "post": "https://x.com/YoheiNishitsuji/status/2133917704276865373", "title": "untitled", "date": "2026-12-18", "code": "float i,e,R,s;vec3 q,p,d=vec3((FC.xy-.5*r)/r.y*.7,.6);for(q.z--;i++<99.;){o.rgb+=hsv(R/i,-e,e/1.6e1);p=q+=d*max(e,.01)*R*.3;p=vec3(log2(R=length(p))-t*.5,e=asin(-p.z/R*.99)-1.,atan(p.x,p.y)*2.5-t*.5);for(s=2.;s<1e3/(i*.3);s+=s)e+=abs(dot(sin(p.xx*s),cos(p.zx*s)))/s;}"};
