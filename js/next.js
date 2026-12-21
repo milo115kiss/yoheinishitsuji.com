@@ -943,7 +943,7 @@
   const globeWave = fig => {
     const cv = fig.querySelector('canvas'); if (!cv) return false;
     const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' });
-    if (!gl) return false;
+    if (!gl) { const hh = fig.querySelector('.hint'); if (hh) hh.textContent = 'GLDBG nogl ' + typeof WebGL2RenderingContext + ' ' + (cv.getContext('2d') ? '2d-ok' : '2d-no'); return false; }
     const VS = `#version 300 es
 precision highp float;
 in vec4 a;                 // xyz: direction on the sphere, w: 0..1 random (2..3 = air, 4..5 = a star)
