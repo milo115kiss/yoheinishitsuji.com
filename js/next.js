@@ -796,7 +796,7 @@
      device shows the same diagram; with reduced motion, or with motion paused, it stands still. The picture stays
      in the page underneath (its alt text describes it); the earlier versions (dust, dust3d) are kept below. */
   function abhiDiagram(f, z, img) {
-    const NS = 'http://www.w3.org/2000/svg', CX = 700, CY = 461, RX = 540, RY = 405, RC = 330, ARC = 2 * Math.PI * RC;
+    const NS = 'http://www.w3.org/2000/svg', CX = 700, CY = 461, RX = 540, RY = 405, RC = 342, ARC = 2 * Math.PI * RC;
     const mk = (tag, at, parent) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (parent) parent.append(e); return e; };
     const svg = mk('svg', { class: 'abhi-svg', viewBox: '0 0 1400 922', preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true', focusable: 'false' });
     const defs = mk('defs', {}, svg);

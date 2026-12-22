@@ -1481,5 +1481,5 @@ html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
 
 /* abhi diagram b 2026-12-22: the words in the site's sans, so the inside lines sit within the circle */
 .abhi-svg text { font-family: var(--sans, system-ui, sans-serif); letter-spacing: .01em; }
-.abhi-svg text.in { font-size: 56px; font-weight: 500; }
+.abhi-svg text.in { font-size: 50px; font-weight: 500; }
 .abhi-svg text.out { font-size: 48px; font-weight: 450; }
