@@ -738,7 +738,7 @@
       io.observe(f);
     } else f.classList.add('in');
     if (f.hasAttribute('data-loupe')) loupe(f, z, img);
-    if (f.hasAttribute('data-dust') && !reduce && !dust3d(f, z, img)) dust(f, z, img, label);
+    if (f.hasAttribute('data-dust')) abhiDiagram(f, z, img);   // earlier versions: dust3d (points in 3D), then dust (flat)
   });
 
   function loupe(f, z, img) {
@@ -786,6 +786,69 @@
     });
     z.addEventListener('pointercancel', () => { down = null; });
     addEventListener('scroll', () => { if (on && px >= 0) { const r = z.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) hide(); } }, { passive: true });
+  }
+
+  /* ---------- abhi diagram 2026-12-22: the Abhidharma circle drawn again as a diagram of its words (Yohei: the
+     composition of the words is what matters). The same words in the same places as the picture: karma & kilesa,
+     sasrava and anicca dukkha anatman inside the circle, anasrava on its four sides outside it. Inside is warm gold,
+     outside a clear pale blue. A thin light runs slowly round the circle and the four anasrava travel slowly round
+     it on their own path; every word stays upright and the words inside do not move. Plain SVG, no WebGL, so every
+     device shows the same diagram; with reduced motion, or with motion paused, it stands still. The picture stays
+     in the page underneath (its alt text describes it); the earlier versions (dust, dust3d) are kept below. */
+  function abhiDiagram(f, z, img) {
+    const NS = 'http://www.w3.org/2000/svg', CX = 700, CY = 461, RX = 540, RY = 405, RC = 330, ARC = 2 * Math.PI * RC;
+    const mk = (tag, at, parent) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (parent) parent.append(e); return e; };
+    const svg = mk('svg', { class: 'abhi-svg', viewBox: '0 0 1400 922', preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true', focusable: 'false' });
+    const defs = mk('defs', {}, svg);
+    const g1 = mk('radialGradient', { id: 'abhiIn', cx: '50%', cy: '50%', r: '50%' }, defs);
+    mk('stop', { offset: '0', 'stop-color': '#f3c77a', 'stop-opacity': '.20' }, g1); mk('stop', { offset: '.7', 'stop-color': '#c98e3c', 'stop-opacity': '.07' }, g1);
+    mk('stop', { offset: '1', 'stop-color': '#c98e3c', 'stop-opacity': '0' }, g1);
+    const g2 = mk('radialGradient', { id: 'abhiOut', cx: '50%', cy: '50%', r: '50%' }, defs);
+    mk('stop', { offset: '.55', 'stop-color': '#9fd8ff', 'stop-opacity': '0' }, g2); mk('stop', { offset: '.8', 'stop-color': '#9fd8ff', 'stop-opacity': '.07' }, g2);
+    mk('stop', { offset: '1', 'stop-color': '#9fd8ff', 'stop-opacity': '0' }, g2);
+    // outside: a faint blue haze and the path the four anasrava travel
+    mk('ellipse', { cx: CX, cy: CY, rx: RX + 120, ry: RY + 90, fill: 'url(#abhiOut)' }, svg);
+    mk('ellipse', { class: 'orbit', cx: CX, cy: CY, rx: RX, ry: RY, fill: 'none' }, svg);
+    // inside: a warm glow, the circle, and a thin light running round it
+    mk('circle', { cx: CX, cy: CY, r: RC + 40, fill: 'url(#abhiIn)' }, svg);
+    mk('circle', { class: 'ring', cx: CX, cy: CY, r: RC, fill: 'none' }, svg);
+    mk('circle', { class: 'ring2', cx: CX, cy: CY, r: RC - 14, fill: 'none' }, svg);
+    const run = mk('g', {}, svg);
+    mk('circle', { class: 'run-wide', cx: CX, cy: CY, r: RC, fill: 'none', 'stroke-dasharray': `${ARC * 0.16} ${ARC}` }, run);
+    mk('circle', { class: 'run', cx: CX, cy: CY, r: RC, fill: 'none', 'stroke-dasharray': `${ARC * 0.12} ${ARC}` }, run);
+    // the words: inside fixed where the picture has them, outside on the travelling path
+    [['karma & kilesa', 365], ['sasrava', 455], ['anicca dukkha anatman', 545]].forEach(([t, y]) => {
+      mk('text', { class: 'in', x: CX, y, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, svg).textContent = t;
+    });
+    const outs = [0, 1, 2, 3].map(() => { const e = mk('text', { class: 'out', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, svg); e.textContent = 'anasrava'; return e; });
+    z.append(svg); f.classList.add('diag');
+    const hint = f.querySelector('.hint');
+    // the words start where the picture has them: anasrava above, right, below and left
+    let a = -Math.PI / 2, rot = 0, last = 0, raf = 0, seen = false;
+    const draw = () => {
+      outs.forEach((e, k) => { const t = a + k * Math.PI / 2; e.setAttribute('x', (CX + RX * Math.cos(t)).toFixed(1)); e.setAttribute('y', (CY + RY * Math.sin(t)).toFixed(1)); });
+      run.setAttribute('transform', `rotate(${(rot * 180 / Math.PI).toFixed(2)} ${CX} ${CY})`);
+    };
+    const stopped = () => reduce || S.paused() || root.classList.contains('motion-off');
+    const low = !!window.LOWPOWER;
+    const frame = now => {
+      raf = 0;
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+      if (low && dt && dt < 1 / 31) { raf = requestAnimationFrame(frame); return; }   // a weak phone: about 30 frames a second
+      last = now;
+      a += dt * 2 * Math.PI / 120; rot += dt * 2 * Math.PI / 28;   // the anasrava go round in two minutes, the light in half a minute
+      draw();
+      if (seen && !document.hidden && !stopped()) raf = requestAnimationFrame(frame); else last = 0;
+    };
+    const go = () => { if (!raf && seen && !stopped()) raf = requestAnimationFrame(frame); };
+    draw();
+    if (hint) hint.textContent = stopped() ? '' : ((document.documentElement.lang || '').startsWith('ja')
+      ? '外側の anasrava が，円のまわりをゆっくり巡ります' : 'The four anasrava slowly circle the ring');
+    if ('IntersectionObserver' in window) new IntersectionObserver(es => { seen = es[0].isIntersecting; go(); }, { rootMargin: '80px 0px' }).observe(f);
+    else { seen = true; go(); }
+    document.addEventListener('visibilitychange', go);
+    new MutationObserver(go).observe(root, { attributes: true, attributeFilter: ['class'] });
+    return true;
   }
 
   /* ---------- abhi 3d 2026-12-21 (v2 2026-12-22: the words are real text, not points) ----------

@@ -1465,3 +1465,16 @@ html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
   text-shadow: 0 1px 2px rgba(0, 0, 0, .8); opacity: 0; transition: opacity .8s; will-change: transform; }
 .abhi-lab span.ana { color: #bde8f6; font-size: calc(var(--fs, 16px) * .88); }
 .holo.dust.d3.built .abhi-lab span { opacity: var(--o, 1); }
+
+/* abhi diagram 2026-12-22 */
+.holo.dust.diag .hz { background: radial-gradient(ellipse at 50% 50%, #0b0f19 0%, #05070c 70%); }
+.holo.dust.diag .hz img { opacity: 0; }
+.abhi-svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+.abhi-svg .orbit { stroke: rgba(170, 220, 255, .3); stroke-width: 1.6; stroke-dasharray: 2 14; }
+.abhi-svg .ring { stroke: #d8a654; stroke-width: 3; opacity: .8; }
+.abhi-svg .ring2 { stroke: #d8a654; stroke-width: 1; opacity: .3; }
+.abhi-svg .run-wide { stroke: #ffd790; stroke-width: 14; opacity: .14; stroke-linecap: round; }
+.abhi-svg .run { stroke: #ffe6b0; stroke-width: 4; stroke-linecap: round; }
+.abhi-svg text { font-family: var(--mono, ui-monospace, monospace); letter-spacing: .02em; paint-order: stroke; stroke: #05070c; stroke-width: 10px; stroke-linejoin: round; }
+.abhi-svg text.in { font-size: 54px; font-weight: 500; fill: #f7e2b8; }
+.abhi-svg text.out { font-size: 46px; fill: #cdebff; }
