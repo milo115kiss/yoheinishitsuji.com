@@ -817,10 +817,13 @@
     mk('circle', { class: 'run-wide', cx: CX, cy: CY, r: RC, fill: 'none', 'stroke-dasharray': `${ARC * 0.16} ${ARC}` }, run);
     mk('circle', { class: 'run', cx: CX, cy: CY, r: RC, fill: 'none', 'stroke-dasharray': `${ARC * 0.12} ${ARC}` }, run);
     // the words: inside fixed where the picture has them, outside on the travelling path
-    [['karma & kilesa', 365], ['sasrava', 455], ['anicca dukkha anatman', 545]].forEach(([t, y]) => {
+    // the Japanese page shows the words as its own text writes them (業と煩悩 as in its alt text; 有漏, 無漏, 無常・苦・無我)
+    const ja = (document.documentElement.lang || '').startsWith('ja');
+    if (ja) svg.classList.add('ja');
+    (ja ? [['業と煩悩', 365], ['有漏', 455], ['無常・苦・無我', 545]] : [['karma & kilesa', 365], ['sasrava', 455], ['anicca dukkha anatman', 545]]).forEach(([t, y]) => {
       mk('text', { class: 'in', x: CX, y, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, svg).textContent = t;
     });
-    const outs = [0, 1, 2, 3].map(() => { const e = mk('text', { class: 'out', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, svg); e.textContent = 'anasrava'; return e; });
+    const outs = [0, 1, 2, 3].map(() => { const e = mk('text', { class: 'out', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, svg); e.textContent = ja ? '無漏' : 'anasrava'; return e; });
     z.append(svg); f.classList.add('diag');
     const hint = f.querySelector('.hint');
     // the words start where the picture has them: anasrava above, right, below and left
@@ -842,8 +845,7 @@
     };
     const go = () => { if (!raf && seen && !stopped()) raf = requestAnimationFrame(frame); };
     draw();
-    if (hint) hint.textContent = stopped() ? '' : ((document.documentElement.lang || '').startsWith('ja')
-      ? '外側の anasrava が，円のまわりをゆっくり巡ります' : 'The four anasrava slowly circle the ring');
+    if (hint) hint.textContent = stopped() ? '' : (ja ? '外側の無漏が，円のまわりをゆっくり巡ります' : 'The four anasrava slowly circle the ring');
     if ('IntersectionObserver' in window) new IntersectionObserver(es => { seen = es[0].isIntersecting; go(); }, { rootMargin: '80px 0px' }).observe(f);
     else { seen = true; go(); }
     document.addEventListener('visibilitychange', go);
