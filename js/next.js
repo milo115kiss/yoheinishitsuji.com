@@ -788,25 +788,24 @@
     addEventListener('scroll', () => { if (on && px >= 0) { const r = z.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) hide(); } }, { passive: true });
   }
 
-  /* ---------- abhi 3d 2026-12-21: the Abhidharma circle as points in space. From the front it is the picture
-     exactly (each point is set back along its own line of sight, so the letters read as drawn); turned, the
-     layers come apart: the four anasrava frames stand back, the cyan circle swells into a dome with its white
-     relief on it, and the three lines float in front of it (karma & kilesa deepest, then sasrava, the three
-     marks nearest). Drag to turn it (sideways on a phone, so the page still scrolls); it settles back to the
-     front by itself. A touch scatters the points around it, then they return. One WebGL draw; fewer points on a
-     weak phone; without WebGL2 or with reduced motion the old flat version (or the picture itself) stays. ---------- */
+  /* ---------- abhi 3d 2026-12-21 (v2 2026-12-22: the words are real text, not points) ----------
+     The Abhidharma circle in space. The cyan circle is a globe of points carrying the picture's own pattern, with
+     its white relief raised and the white wings beside it; the words of the diagram are crisp text that always faces
+     you and sits where the picture has it (the four anasrava frames set back, the three lines in front of the globe:
+     karma & kilesa deepest, then sasrava, the three marks nearest). Drag to turn it (sideways on a phone, so the page
+     still scrolls); it settles back to the front by itself. A touch scatters the points around it, then they return.
+     One WebGL draw; fewer points on a weak phone; without WebGL2 or with reduced motion the old flat version (or the
+     picture itself) stays. */
   function dust3d(f, z, img) {
     const cv = document.createElement('canvas'); cv.className = 'dust3'; cv.setAttribute('aria-hidden', 'true');
     const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power' });
     if (!gl) return false;
     const low = !!window.LOWPOWER, coarse = matchMedia('(pointer: coarse)').matches;
     const IW = 1400, IH = 922, CX = 700, CY = 461, U = 461, R = 354, RZ = 0.7, A = IW / 2 / U, D = 4.2;
-    const STEP = low ? 6 : (coarse ? 4 : 3);
+    const STEP = low ? 7 : (coarse ? 5 : 4);
     const VS = `#version 300 es
 precision highp float;
-in vec3 p; in vec3 c; in vec4 r; in vec4 k;   // p: place (front view = the picture), c: colour, r: xyz a random direction, w 0..1,
-                                              // k: xyz the centre of its frame or line, w what it is (0 the picture, 1 grey ground,
-                                              // 2 a letter, 3 the fill behind letters, 4 the far half of the globe)
+in vec3 p; in vec3 c; in vec4 r;   // p: place (front view = the picture), c: colour, r: xyz a random direction, w 0..1
 uniform vec2 Rot; uniform float Asp, Sz, B, T, Ps; uniform vec2 Pp; uniform vec4 Sh[3];
 out vec3 vc; out float va;
 vec3 turn(vec3 q, vec2 a) {
@@ -815,9 +814,7 @@ vec3 turn(vec3 q, vec2 a) {
   return vec3(q.x, cx * q.y - sx * q.z, sx * q.y + cx * q.z);
 }
 void main() {
-  float kind = k.w, tw = smoothstep(0.02, 0.22, abs(Rot.x) + abs(Rot.y));   // tw: how far it is turned from the front
-  // the frames and lines turn less than the rest, so their letters keep facing you
-  vec3 q = kind > 1.5 && kind < 3.5 ? turn(k.xyz, Rot) + turn(p - k.xyz, Rot * 0.4) : turn(p, Rot);
+  vec3 q = turn(p, Rot);
   float w = (${D.toFixed(1)} - q.z) / ${D.toFixed(1)};
   vec2 s = vec2(q.x / ${A.toFixed(4)}, q.y) / w;               // where it lands now (x, y in -1..1)
   vec2 sa = vec2(s.x * Asp, s.y);
@@ -839,82 +836,65 @@ void main() {
   q = mix(st, q, e3) + off * e3;
   w = (${D.toFixed(1)} - q.z) / ${D.toFixed(1)};
   gl_Position = vec4(q.x / ${A.toFixed(4)}, q.y, -q.z / 3.0 * w, w);
-  gl_PointSize = Sz * (${D.toFixed(1)} - p.z) / ${D.toFixed(1)} / w * (1.0 + 0.6 * length(off));   // as large as the gap between points when at rest
-  vc = c;
-  // turned: the grey ground dissolves (only the diagram floats in the dark), the fill behind the letters thins
-  // out and the letters light up; back at the front all of it is the picture again
-  if ((kind == 1.0 && r.w < tw * 1.02) || (kind == 3.0 && r.w < tw * 0.92)) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
-  if (kind == 2.0) vc = mix(c, vec3(0.93, 0.99, 1.0), tw);
-  if (kind == 3.0) vc = c * (1.0 - 0.55 * tw);
-  va = e3;
+  gl_PointSize = Sz * (${D.toFixed(1)} - p.z) / ${D.toFixed(1)} / w * (1.0 + 0.6 * length(off));
+  vc = c; va = e3;
 }`;
     const FS = `#version 300 es
 precision mediump float;
 in vec3 vc; in float va; out vec4 o;
-void main() { o = vec4(vc * (0.35 + 0.65 * va), 1.0); }`;
+void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; if (dot(q, q) > 1.0) discard; o = vec4(vc * (0.35 + 0.65 * va), 1.0); }`;
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); return x; };
     const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
     const L = n => gl.getUniformLocation(pr, n);
     const uRot = L('Rot'), uAsp = L('Asp'), uSz = L('Sz'), uB = L('B'), uT = L('T'), uPs = L('Ps'), uPp = L('Pp'), uSh = L('Sh');
-    let N = 0, ready = false, seen = false, raf = 0, dead = false, W = 0, H = 0, dpr = 1;
+    let N = 0, ready = false, seen = false, raf = 0, dead = false, W = 0, H = 0, cw = 0, ch = 0, dpr = 1;
     let yaw = 0, pitch = 0, vy = 0, vp = 0, drag = null, lastMove = 0, build = -1, sway0 = -1, ps = 0, psT = 0, px = 0, py = 0;
     const shocks = [[0, 0, -9, 0], [0, 0, -9, 0], [0, 0, -9, 0]]; let sk = 0;
     const t0 = performance.now(), now = () => (performance.now() - t0) / 1000;
     const hint = f.querySelector('.hint'), oldHint = hint ? hint.textContent : '';
-    // where each point sits in depth: the layers of the diagram, measured on the 1400 x 922 picture
-    const inBox = (x, y, x0, y0, x1, y1) => x >= x0 && x <= x1 && y >= y0 && y <= y1, lum3 = (a, b, c) => (a + b + c) / 3;
-    const BOXES = [[551, 9, 849, 97], [551, 821, 849, 908], [12, 410, 305, 500], [1092, 410, 1385, 500],   // anasrava, all round
-      [306, 320, 1091, 409], [306, 410, 1091, 499], [306, 500, 1091, 590]];                                // karma & kilesa, sasrava, the three marks
-    const BOXZ = [-0.42, -0.42, -0.42, -0.42, 0.86, 1.02, 1.18];
-    // what a pixel is and how deep it sits: the layers of the diagram, measured on the 1400 x 922 picture
-    function layer(x, y, R8, G8, B8) {
-      const lum = (R8 + G8 + B8) / 3, sat = Math.max(R8, G8, B8) - Math.min(R8, G8, B8), j = (Math.random() - .5) * 0.02;
-      for (let i = 0; i < BOXES.length; i++) {
-        const b = BOXES[i]; if (inBox(x, y, b[0], b[1], b[2], b[3])) return [BOXZ[i] + j, lum < 95 ? 2 : 3, i];
-      }
-      const dr = Math.hypot(x - CX, y - CY) / R;
-      if (dr < 1) return [dome(dr, lum, sat) + j, 0, -1];   // the circle: a dome, its white relief raised
-      if (lum > 100 && sat < 30) return [-0.2 + 0.4 * Math.min(1, (lum - 100) / 150) + j, 0, -1];   // the white wings beside it
-      return [-0.95 + j * 4, 1, -1];   // the grey ground, far back
-    }
+    const inBox = (x, y, b) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3], lum3 = (a, b, c) => (a + b + c) / 3;
+    // the words of the diagram, where the picture has them (1400 x 922), and how deep they sit
+    const WORDS = [
+      ['anasrava', [551, 9, 849, 97], -0.42, 1], ['anasrava', [551, 821, 849, 908], -0.42, 1],
+      ['anasrava', [12, 410, 305, 500], -0.42, 1], ['anasrava', [1092, 410, 1385, 500], -0.42, 1],
+      ['karma & kilesa', [306, 320, 1091, 409], 0.86, 0], ['sasrava', [306, 410, 1091, 499], 1.02, 0],
+      ['anicca dukkha anatman', [306, 500, 1091, 590], 1.18, 0]];
     const dome = (dr, lum, sat) => RZ * Math.sqrt(1 - dr * dr) + 0.14 * (lum > 150 && sat < 40 ? (lum - 150) / 105 : 0);
     function setup() {
       const o = document.createElement('canvas'); o.width = IW; o.height = IH;
       const oc = o.getContext('2d'); oc.drawImage(img, 0, 0, IW, IH);
       let px8; try { px8 = oc.getImageData(0, 0, IW, IH).data; } catch { return false; }
-      const cols = Math.floor(IW / STEP), rows = Math.floor(IH / STEP), cap = cols * rows * 4;
-      const P = new Float32Array(cap * 3), C = new Uint8Array(cap * 3), Rn = new Float32Array(cap * 4), K = new Float32Array(cap * 4);
-      const ctr = BOXES.map((b, i) => { const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, w = (D - BOXZ[i]) / D; return [(cx - CX) / U * w, -(cy - CY) / U * w, BOXZ[i]]; });
+      const cols = Math.floor(IW / STEP), rows = Math.floor(IH / STEP), cap = cols * rows * 2;
+      const P = new Float32Array(cap * 3), C = new Uint8Array(cap * 3), Rn = new Float32Array(cap * 4);
       let k = 0;
-      const add = (x, y, zz, r8, g8, b8, kind, bi) => {
+      const add = (x, y, zz, r8, g8, b8) => {
         const w = (D - zz) / D;
         P[k * 3] = (x - CX) / U * w; P[k * 3 + 1] = -(y - CY) / U * w; P[k * 3 + 2] = zz;
         C[k * 3] = r8; C[k * 3 + 1] = g8; C[k * 3 + 2] = b8;
         const a = Math.random() * 6.2832, b = Math.acos(Math.random() * 2 - 1);
         Rn[k * 4] = Math.sin(b) * Math.cos(a); Rn[k * 4 + 1] = Math.sin(b) * Math.sin(a); Rn[k * 4 + 2] = Math.cos(b); Rn[k * 4 + 3] = Math.random();
-        if (bi >= 0) { K[k * 4] = ctr[bi][0]; K[k * 4 + 1] = ctr[bi][1]; K[k * 4 + 2] = ctr[bi][2]; }
-        K[k * 4 + 3] = kind;
         k++;
       };
       const at = (x, y) => { const q = ((Math.max(0, Math.min(IH - 1, y)) | 0) * IW + (Math.max(0, Math.min(IW - 1, x)) | 0)) * 4; return [px8[q], px8[q + 1], px8[q + 2]]; };
+      const un = (v, g) => Math.max(0, Math.min(255, (v - 0.42 * g) / 0.58));   // the grey of a word's band taken back out
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-        const x = i * STEP + STEP / 2, y = j * STEP + STEP / 2, [r8, g8, b8] = at(x, y);
-        const [zz, kind, bi] = layer(x, y, r8, g8, b8);
-        add(x, y, zz, r8, g8, b8, kind, bi);
-        const dr = Math.hypot(x - CX, y - CY) / R;
+        // a little jitter inside each cell, so the globe shows no stripes when turned
+        const x = (i + 0.5 + (Math.random() - .5) * 0.8) * STEP, y = (j + 0.5 + (Math.random() - .5) * 0.8) * STEP;
+        let [r8, g8, b8] = at(x, y);
+        const word = WORDS.findIndex(wd => inBox(x, y, wd[1]));
+        const dr = Math.hypot(x - CX, y - CY) / R, jz = (Math.random() - .5) * 0.02;
         if (dr < 1) {
-          // under the three lines the globe goes on: its pattern there, with the grey of the lines taken back out
-          if (bi >= 4) {
-            let [u8, v8, w8] = lum3(r8, g8, b8) < 95 ? at(x - 9, y) : [r8, g8, b8];
-            if (lum3(u8, v8, w8) < 95) [u8, v8, w8] = at(x, y < 455 ? 312 : 598);
-            const un = (v, g) => Math.max(0, Math.min(255, (v - 0.42 * g) / 0.58));
-            const ur = un(u8, 150), ug = un(v8, 147), ub = un(w8, 150);
-            add(x, y, dome(dr, lum3(ur, ug, ub), Math.max(ur, ug, ub) - Math.min(ur, ug, ub)), ur, ug, ub, 0, -1);
+          if (word >= 4) {   // under the three lines the globe goes on: its pattern there, without the band's grey and letters
+            if (lum3(r8, g8, b8) < 95) [r8, g8, b8] = at(x - 9, y);
+            if (lum3(r8, g8, b8) < 95) [r8, g8, b8] = at(x, y < 455 ? 312 : 598);
+            r8 = un(r8, 150); g8 = un(g8, 147); b8 = un(b8, 150);
           }
-          // the far half of the circle, so that it is a whole globe when turned, and the grey ground behind it
-          add(x, y, -RZ * Math.sqrt(1 - dr * dr) - 0.02, 72, 106, 111, 4, -1);
-          add(x, y, -0.95 + (Math.random() - .5) * 0.04, 77, 77, 77, 1, -1);
+          add(x, y, dome(dr, lum3(r8, g8, b8), Math.max(r8, g8, b8) - Math.min(r8, g8, b8)) + jz, r8, g8, b8);
+          if ((i + j) % 2 === 0) add(x, y, -RZ * Math.sqrt(1 - dr * dr) - 0.02, 64, 98, 104);   // the far half of the globe
+        } else if (word < 0) {
+          const lum = lum3(r8, g8, b8), sat = Math.max(r8, g8, b8) - Math.min(r8, g8, b8);
+          if (lum > 105 && sat < 30) add(x, y, -0.2 + 0.4 * Math.min(1, (lum - 100) / 150) + jz, r8, g8, b8);   // the white wings beside it
         }
       }
       N = k;
@@ -923,16 +903,59 @@ void main() { o = vec4(vc * (0.35 + 0.65 * va), 1.0); }`;
         const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
         const l = gl.getAttribLocation(pr, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, type, norm, 0, 0);
       };
-      put('p', P.subarray(0, N * 3), 3, gl.FLOAT, false); put('c', C.subarray(0, N * 3), 3, gl.UNSIGNED_BYTE, true);
-      put('r', Rn.subarray(0, N * 4), 4, gl.FLOAT, false); put('k', K.subarray(0, N * 4), 4, gl.FLOAT, false);
+      put('p', P.subarray(0, N * 3), 3, gl.FLOAT, false); put('c', C.subarray(0, N * 3), 3, gl.UNSIGNED_BYTE, true); put('r', Rn.subarray(0, N * 4), 4, gl.FLOAT, false);
       gl.useProgram(pr); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
       return true;
     }
+    // the words: real text over the points, always facing you
+    const lab = document.createElement('div'); lab.className = 'abhi-lab'; lab.setAttribute('aria-hidden', 'true');
+    const tags = WORDS.map(wd => {
+      const s = document.createElement('span'); s.textContent = wd[0]; if (wd[3]) s.className = 'ana'; lab.append(s);
+      const b = wd[1], cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, w = (D - wd[2]) / D;
+      return { s, x: (cx - CX) / U * w, y: -(cy - CY) / U * w, z: wd[2], ana: !!wd[3], w: 0, h: 0 };
+    });
+    const turn = (q, a) => {
+      const cy = Math.cos(a[0]), sy = Math.sin(a[0]), cx = Math.cos(a[1]), sx = Math.sin(a[1]);
+      const x = cy * q[0] + sy * q[2], z1 = -sy * q[0] + cy * q[2];
+      return [x, cx * q[1] - sx * z1, sx * q[1] + cx * z1];
+    };
+    function measure() {
+      const fs = Math.max(11, Math.min(24, cw * 0.03));
+      lab.style.setProperty('--fs', fs.toFixed(1) + 'px');
+      tags.forEach(t => { t.w = t.s.offsetWidth; t.h = t.s.offsetHeight; });
+    }
+    function place(rot) {
+      const out = tags.map(t => {
+        const q = turn([t.x, t.y, t.z], rot), w = (D - q[2]) / D;
+        return { t, x: (q[0] / A / w + 1) / 2 * cw, y: (1 - q[1] / w) / 2 * ch, z: q[2], k: Math.max(0.85, Math.min(1.15, (D - t.z) / D / w)) };   // 1 at the front
+      });
+      // keep each word inside the frame, and push apart any two that would sit on each other
+      const clampIn = o => { const hw = o.t.w * o.k / 2 + 4, hh = o.t.h * o.k / 2 + 4; o.x = Math.max(hw, Math.min(cw - hw, o.x)); o.y = Math.max(hh, Math.min(ch - hh, o.y)); };
+      const over = (a, b) => [(a.t.w * a.k + b.t.w * b.k) / 2 + 6 - Math.abs(a.x - b.x), (a.t.h * a.k + b.t.h * b.k) / 2 + 2 - Math.abs(a.y - b.y)];
+      out.forEach(clampIn);
+      for (let pass = 0; pass < 6; pass++) for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+        const a = out[i], b = out[j], [ox, oy] = over(a, b);
+        if (ox > 0 && oy > 0) {   // the one further back steps aside, the short way
+          const back = a.z < b.z ? a : b, other = back === a ? b : a;
+          if (ox < oy) back.x += (back.x >= other.x ? 1 : -1) * ox; else back.y += (back.y >= other.y ? 1 : -1) * oy;
+          clampIn(back);
+        }
+      }
+      const turned = Math.min(1, (Math.abs(rot[0]) + Math.abs(rot[1])) / 0.35);
+      out.forEach(o => {
+        // a word further back that still sits under a nearer one fades, so the nearer one reads
+        o.hid = out.some(b => b !== o && b.z > o.z && (([ox, oy]) => ox > 8 && oy > o.t.h * 0.3)(over(o, b)));
+        o.t.s.style.transform = `translate(${o.x.toFixed(1)}px, ${o.y.toFixed(1)}px) translate(-50%, -50%) scale(${o.k.toFixed(3)})`;
+        o.t.s.style.zIndex = String(Math.round((o.z + 2) * 100));
+        o.t.s.style.setProperty('--o', o.hid ? '0.15' : o.t.ana ? (1 - 0.25 * turned).toFixed(2) : '1');
+      });
+    }
     function size() {
       const r = z.getBoundingClientRect(); dpr = Math.min(devicePixelRatio || 1, low ? 1.25 : 2);
+      cw = r.width; ch = r.height;
       W = Math.max(1, Math.round(r.width * dpr)); H = Math.max(1, Math.round(r.height * dpr));
       if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-      gl.viewport(0, 0, W, H);
+      gl.viewport(0, 0, W, H); measure();
     }
     function frame() {
       raf = 0; if (dead) return;
@@ -948,10 +971,11 @@ void main() { o = vec4(vc * (0.35 + 0.65 * va), 1.0); }`;
       if (sway0 >= 0) { const a = t - sway0; if (a < 4.2) sway = 0.32 * Math.sin(a * 1.5) * Math.sin(Math.PI * a / 4.2); else sway0 = -1; }
       ps += ((t < psT ? 1 : 0) - ps) * 0.12; if (ps < 0.002) ps = 0;
       gl.clearColor(0.02, 0.027, 0.047, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.uniform2f(uRot, yaw + sway, pitch); gl.uniform1f(uAsp, W / H); gl.uniform1f(uSz, Math.max(1, W / (IW / STEP) * 1.35));
+      gl.uniform2f(uRot, yaw + sway, pitch); gl.uniform1f(uAsp, W / H); gl.uniform1f(uSz, Math.max(1.5, W / (IW / STEP) * 1.5));
       gl.uniform1f(uB, bt); gl.uniform1f(uT, t); gl.uniform1f(uPs, ps); gl.uniform2f(uPp, px, py);
       gl.uniform4fv(uSh, new Float32Array(shocks.flat()));
       gl.drawArrays(gl.POINTS, 0, N);
+      place([yaw + sway, pitch]);
       if (bt >= 1 && !f.classList.contains('built')) { f.classList.add('built'); sway0 = t; }
       const busy = bt < 1 || drag || sway0 >= 0 || ps > 0 || Math.abs(yaw) + Math.abs(pitch) > 0.002 || Math.abs(vy) + Math.abs(vp) > 1e-4
         || shocks.some(s => t - s[2] < 3);
@@ -959,12 +983,12 @@ void main() { o = vec4(vc * (0.35 + 0.65 * va), 1.0); }`;
       else if (!busy) { yaw = pitch = 0; }
     }
     const go = () => { if (!raf && !dead) raf = requestAnimationFrame(frame); };
-    const off = () => {   // a weak frame rate or a lost context: back to the picture itself
+    const off = () => {   // a lost context: back to the picture itself
       if (dead) return; dead = true; if (raf) cancelAnimationFrame(raf); raf = 0;
-      cv.remove(); f.classList.remove('d3', 'dusting'); f.classList.add('built'); if (hint) hint.textContent = oldHint;
+      cv.remove(); lab.remove(); f.classList.remove('d3', 'dusting'); f.classList.add('built'); if (hint) hint.textContent = oldHint;
     };
     cv.addEventListener('webglcontextlost', off);
-    z.append(cv); f.classList.add('d3');
+    z.append(cv, lab); f.classList.add('d3');
     if (hint) hint.textContent = (document.documentElement.lang || '').startsWith('ja')
       ? (coarse ? '横になぞると回ります．触れると散り，また戻ります' : 'ドラッグで回ります．触れると散り，また戻ります')
       : (coarse ? 'Swipe sideways to turn it. Touch it and it scatters, then returns' : 'Drag to turn it. Touch it and it scatters, then returns');
@@ -993,8 +1017,8 @@ void main() { o = vec4(vc * (0.35 + 0.65 * va), 1.0); }`;
         const dx = e.clientX - drag.lx, dy = e.clientY - drag.ly; drag.lx = e.clientX; drag.ly = e.clientY;
         drag.moved += Math.abs(dx) + Math.abs(dy);
         const k = 3.2 / Math.max(240, z.clientWidth);
-        vy = dx * k; yaw = Math.max(-1.4, Math.min(1.4, yaw + vy));
-        if (!drag.touch) { vp = dy * k; pitch = Math.max(-0.9, Math.min(0.9, pitch + vp)); }
+        vy = dx * k; yaw = Math.max(-1.2, Math.min(1.2, yaw + vy));
+        if (!drag.touch) { vp = dy * k; pitch = Math.max(-0.8, Math.min(0.8, pitch + vp)); }
         lastMove = now();
       } else if (e.pointerType !== 'touch') { psT = now() + 0.25; }   // a mouse passing over it
       go();
