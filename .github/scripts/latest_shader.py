@@ -7,7 +7,7 @@
 The post's text is read from X's public embed endpoint (publish.twitter.com/oembed),
 the same one any site uses to embed a post; no account or key is needed.
 
-Only posts by @YoheiNishitsuji are taken. The code has to compile as a twigl
+Only posts by @YoheiNishitsuji that carry #つぶやきGLSL are taken. The code has to compile as a twigl
 "geekest (300 es)" piece (the same wrapper js/shader.js uses), checked with Mesa,
 before anything is written. Writes js/latest.js and img/still/latest.webp.
 Needs: moderngl, numpy, pillow, a Mesa GL (run under xvfb-run, glsl_zero_init=true).
@@ -16,6 +16,7 @@ import html, json, re, sys, time, urllib.parse, urllib.request
 from pathlib import Path
 
 ACCOUNT = 'YoheiNishitsuji'
+TAG = '#つぶやきGLSL'
 MAX_CODE = 1200          # a post is at most 280 characters; this is only a guard
 UA = 'site-latest-shader/1.0 (+https://yoheinishitsuji.com)'
 DIRECTIVES = {'define', 'undef', 'if', 'ifdef', 'ifndef', 'else', 'elif', 'endif', 'pragma', 'extension', 'line'}
@@ -170,6 +171,11 @@ def main(argv):
     bq = data.get('html') or ''
     if dry:
         print('--- embed html ---\n' + bq + '\n------------------')
+    # only works: the post itself has to carry the #つぶやきGLSL tag (replies and other posts are left alone)
+    tags = [html.unescape(re.sub(r'<[^>]+>', '', t)).strip() for t in
+            re.findall(r'<a\b[^>]*href="[^"]*/hashtag/[^"]*"[^>]*>(.*?)</a>', bq, re.S)]
+    if not any(t.lower() == TAG.lower() for t in tags):
+        fail(f'This post has no {TAG} tag, so it was not put on the site.')
     text = text_of(bq)
     print('--- post text ---\n' + text + '\n-----------------')
     wrap, gl = wrapper(site), GL()

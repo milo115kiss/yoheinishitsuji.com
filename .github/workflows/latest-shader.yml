@@ -1,7 +1,7 @@
 # Put a #つぶやきGLSL post on the home page as the newest work (first in "Your multiverse").
 # Started from the iPhone share sheet (a Shortcut that sends the post's link here),
 # or by hand: Actions > Latest shader > Run workflow, and paste the post's link.
-# Only posts by @YoheiNishitsuji are taken, and only if the code compiles as a twigl
+# Only posts by @YoheiNishitsuji with the #つぶやきGLSL tag are taken, and only if the code compiles as a twigl
 # "geekest (300 es)" piece. The post's text comes from X's public embed endpoint.
 name: Latest shader
 
