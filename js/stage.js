@@ -23,7 +23,8 @@
   let lastO = null, amb = null;
   let dim = false; // behind text (a heavy veil) the piece runs at a lower frame rate to save battery
   let hidden = false; // fully veiled: stop drawing
-  const api = { key: null, ok: false, set() {}, pause() {}, paused: () => paused,
+  const api = { key: null, ok: false, set() {}, paused: () => paused,
+    pause(v) { paused = v; root.classList.toggle('motion-off', v); try { localStorage.setItem('motion', v ? 'off' : 'on'); } catch {} },
     veil(v) {
       v = +v; if (veilEl) veilEl.style.opacity = 0;
       const o = String(Math.round(Math.max(0, 1 - v) * 1000) / 1000);   // desktop 2026-12-21: set on the picture only, and only when it changes
@@ -33,7 +34,7 @@
     } };
   window.Stage = api;
   const gl = (!reduce && !saveData && !window.LOWPOWER && canvas && wrap) ? canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' }) : null;
-  if (!gl) { root.classList.add('stage-off'); return; }
+  if (!gl) { root.classList.add('stage-off'); root.classList.toggle('motion-off', paused); return; }
 
   const VERT = '#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0,1);}';
   const buf = gl.createBuffer();
