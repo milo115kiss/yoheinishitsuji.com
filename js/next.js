@@ -744,12 +744,12 @@
     const close = () => { if (cur && !cur.classList.contains('side')) steady(cur.querySelector('.aw-pic'), shut); else shut(); };
     const open = (f, mouse) => {                                      // mouse: without room beside, the words float under the picture
       clearTimeout(inT); clearTimeout(outT); if (cur === f) return;
-      const pic = f.querySelector('.aw-pic'), st = f.querySelector('.aw-st');
+      const pic = f.querySelector('.aw-pic'), st = f.querySelector('.aw-st'), words = f.querySelector('.aw-in');
       steady(pic, () => {
         shut(); cur = f;
         const side = beside(f), under = !side && !!mouse; f.classList.toggle('side', side || under); f.classList.toggle('under', under);
         if (side || under) {
-          st.style.setProperty('--w', side ? Math.min(420, room(f)) + 'px' : '100%'); st.scrollTop = 0;
+          st.style.setProperty('--w', side ? Math.min(420, room(f)) + 'px' : '100%'); words.scrollTop = 0;
           const b = f.getBoundingClientRect(), h = st.offsetHeight;              // keep the words inside the window
           st.style.setProperty('--dy', (side ? Math.max(76 - b.top, Math.min(0, innerHeight - 16 - h - b.top))
             : b.bottom + 14 + h > innerHeight && b.top - 14 - h > 70 ? -14 - h : b.height + 14) + 'px');

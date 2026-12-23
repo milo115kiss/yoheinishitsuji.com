@@ -1499,24 +1499,36 @@ html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
 .aw.open { z-index: 30; }
 .aw.open .aw-pic { box-shadow: 0 0 0 1px rgba(66, 192, 226, .45), 0 0 44px rgba(66, 192, 226, .16); }
 .aw-st { position: absolute; left: 0; top: 0; width: 100%; box-sizing: border-box; visibility: hidden; cursor: default; }
-.aw-st p { margin: 0 0 1em; font-size: 14.5px; line-height: 1.75; color: #e9e9e9; opacity: 0; transform: translateY(10px); }
+.aw-st p { margin: 0 0 1em; font-size: 14.5px; line-height: 1.75; color: #d3ecf4; opacity: 0; transform: translateY(10px); }
 :lang(ja) .aw-st p { font-size: 14.5px; line-height: 1.95; }
 .aw-st p:last-of-type { margin-bottom: 0; }
-.aw-st .aw-t { font: 12px/1.6 var(--mono); color: var(--cyan); letter-spacing: .06em; margin-bottom: .9em; }
+.aw-st .aw-t { font: 12px/1.6 var(--mono); color: var(--cyan); letter-spacing: .06em; margin-bottom: 1.1em; }
+.aw-t b { display: inline-block; margin-right: 10px; padding: 1px 9px; border-radius: 999px; background: var(--cyan); color: #021016; font-weight: 600; font-size: 11px; line-height: 1.7; letter-spacing: .08em; }
+/* the frame says "this is a statement": the colour of "& an alien", and now and then a light runs along part of it */
+.aw-in { position: relative; box-sizing: border-box; border-radius: 10px; border: 1px solid rgba(66, 192, 226, .42); background: linear-gradient(180deg, rgba(66, 192, 226, .1), rgba(66, 192, 226, .035) 130px), rgb(3, 7, 11); padding: 16px 16px 18px; }
+@property --aw-a { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
+.aw-lit { position: absolute; inset: 0; z-index: 1; border-radius: 10px; pointer-events: none; opacity: 0; filter: drop-shadow(0 0 5px rgba(66, 192, 226, .95)) drop-shadow(0 0 16px rgba(66, 192, 226, .6)); }
+.aw-lit::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 2px;
+  background: conic-gradient(from var(--aw-a), transparent 0 262deg, rgba(66, 192, 226, .5) 300deg, #42c0e2 335deg, #9be6fa 356deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.aw.open .aw-lit { animation: aw-run 8s .5s linear infinite; }
+@keyframes aw-run { 0% { --aw-a: -50deg; opacity: 0; } 6% { opacity: 1; } 36% { opacity: 1; } 46%, 100% { --aw-a: 330deg; opacity: 0; } }
+.motion-off .aw.open .aw-lit { animation: none; opacity: .8; }
+.motion-off .aw-lit::before { background: var(--cyan); padding: 1px; }
 :lang(ja) .aw-st .aw-t { font-size: 12px; line-height: 1.6; }
 .aw.open .aw-st { visibility: visible; }
 .aw.open .aw-st p { opacity: 1; transform: none; transition: opacity .55s calc(.06s + var(--i) * .07s), transform .7s calc(.06s + var(--i) * .07s) cubic-bezier(.2, .7, .2, 1); }
 .aw-x { display: none; }
 /* under the picture */
 .aw.open:not(.side) .aw-pic { position: sticky; top: 64px; z-index: 2; }
-.aw.open:not(.side) .aw-st { position: static; padding: 18px 2px 10px; }
+.aw.open:not(.side) .aw-st { position: relative; margin: 12px 0 10px; }
 .aw.open:not(.side) .aw-cue.on { display: none; }
 .aw.open:not(.side) .aw-cue.off { display: block; }
 @media (max-height: 560px) { .aw.open:not(.side) .aw-pic { position: relative; top: 0; } }
 /* beside the picture */
-.aw.side .aw-st { left: calc(100% + 14px); top: var(--dy, 0px); width: var(--w, 300px); max-height: calc(100vh - 92px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(66, 192, 226, .4) transparent; padding: 14px 16px 16px 16px;
-  border-radius: 8px; border: 1px solid rgba(66, 192, 226, .3); background: rgba(4, 6, 11, .94); box-shadow: 0 24px 70px rgba(0, 0, 0, .7), 0 0 44px rgba(66, 192, 226, .1); opacity: 0; transition: opacity .25s, visibility 0s .25s; }
+.aw.side .aw-st { left: calc(100% + 14px); top: var(--dy, 0px); width: var(--w, 300px); border-radius: 10px; box-shadow: 0 24px 70px rgba(0, 0, 0, .7), 0 0 44px rgba(66, 192, 226, .1); opacity: 0; transition: opacity .25s, visibility 0s .25s; }
 .aw.side.open .aw-st { opacity: 1; transition: opacity .35s; }
+.aw.side .aw-in { max-height: calc(100vh - 92px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(66, 192, 226, .4) transparent; padding: 12px 16px 14px; }
 .aw.side .aw-st p, :lang(ja) .aw.side .aw-st p { font-size: 13.5px; line-height: 1.65; }
 :lang(ja) .aw.side .aw-st p { line-height: 1.75; word-break: normal; text-align: justify; }
 .aw.side .aw-st .aw-t, :lang(ja) .aw.side .aw-st .aw-t { font-size: 12px; line-height: 1.6; }
@@ -1527,6 +1539,7 @@ html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
 .aw.side .aw-x { display: block; float: right; position: sticky; top: 0; width: 36px; height: 36px; margin: -12px -12px 0 2px; border: 0; border-radius: 50%; background: rgba(4, 6, 11, .8); color: #cfcfcf; font: 14px/1 var(--sans); cursor: pointer; }
 .aw-x:hover { color: #fff; }
 .aw-x:focus-visible { outline: 2px solid var(--cyan); }
-@media (prefers-reduced-motion: reduce) { .aw-pic, .aw-cue, .aw.side .aw-st, .aw.side.open .aw-st, .aw-st p, .aw.open .aw-st p { transition: none; } .aw-st p { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .aw-pic, .aw-cue, .aw.side .aw-st, .aw.side.open .aw-st, .aw-st p, .aw.open .aw-st p { transition: none; } .aw-st p { transform: none; }
+  .aw.open .aw-lit { animation: none; opacity: .8; } .aw-lit::before { background: var(--cyan); padding: 1px; } }
 @media (scripting: none) { .aw-cue, .aw-x { display: none; } .aw-st { position: static; visibility: visible; margin-top: 8px; } .aw-st p { opacity: 1; transform: none; } }
 @media print { .aw-cue, .aw-x { display: none; } }
