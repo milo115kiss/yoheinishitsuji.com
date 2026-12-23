@@ -1536,7 +1536,7 @@ html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
 .aw.side.under .aw-st { left: 0; }
 .aw.side.under.open::after { left: 0; top: -16px; width: 100%; height: calc(100% + 32px); z-index: -1; }
 .aw.side.open .aw-cue { opacity: 0; }
-.aw.side .aw-x { display: block; float: right; position: sticky; top: 0; width: 36px; height: 36px; margin: -12px -12px 0 2px; border: 0; border-radius: 50%; background: rgba(4, 6, 11, .8); color: #cfcfcf; font: 14px/1 var(--sans); cursor: pointer; }
+.aw.side .aw-x { display: block; float: right; position: sticky; top: 0; width: 36px; height: 36px; margin: -12px -12px 0 2px; border: 0; border-radius: 50%; background: rgba(8, 25, 33, .85); color: #cfcfcf; font: 14px/1 var(--sans); cursor: pointer; }
 .aw-x:hover { color: #fff; }
 .aw-x:focus-visible { outline: 2px solid var(--cyan); }
 @media (prefers-reduced-motion: reduce) { .aw-pic, .aw-cue, .aw.side .aw-st, .aw.side.open .aw-st, .aw-st p, .aw.open .aw-st p { transition: none; } .aw-st p { transform: none; }
