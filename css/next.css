@@ -1514,17 +1514,17 @@ html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
 .aw.open:not(.side) .aw-cue.off { display: block; }
 @media (max-height: 560px) { .aw.open:not(.side) .aw-pic { position: relative; top: 0; } }
 /* beside the picture */
-.aw.side .aw-st { left: calc(100% + 14px); top: var(--dy, 0px); width: var(--w, 300px); max-height: calc(100vh - 92px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 16px 16px 18px 18px;
+.aw.side .aw-st { left: calc(100% + 14px); top: var(--dy, 0px); width: var(--w, 300px); max-height: calc(100vh - 92px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(66, 192, 226, .4) transparent; padding: 14px 16px 16px 16px;
   border-radius: 8px; border: 1px solid rgba(66, 192, 226, .3); background: rgba(4, 6, 11, .94); box-shadow: 0 24px 70px rgba(0, 0, 0, .7), 0 0 44px rgba(66, 192, 226, .1); opacity: 0; transition: opacity .25s, visibility 0s .25s; }
 .aw.side.open .aw-st { opacity: 1; transition: opacity .35s; }
 .aw.side .aw-st p, :lang(ja) .aw.side .aw-st p { font-size: 13.5px; line-height: 1.65; }
-:lang(ja) .aw.side .aw-st p { line-height: 1.8; }
+:lang(ja) .aw.side .aw-st p { line-height: 1.75; word-break: normal; text-align: justify; }
 .aw.side .aw-st .aw-t, :lang(ja) .aw.side .aw-st .aw-t { font-size: 12px; line-height: 1.6; }
 .aw.side.open::after { content: ''; position: absolute; left: 100%; top: 0; width: 16px; height: 100%; }   /* the way from the picture to the words */
 .aw.side.under .aw-st { left: 0; }
 .aw.side.under.open::after { left: 0; top: -16px; width: 100%; height: calc(100% + 32px); z-index: -1; }
 .aw.side.open .aw-cue { opacity: 0; }
-.aw.side .aw-x { display: block; float: right; position: sticky; top: 0; width: 36px; height: 36px; margin: -10px -10px 0 4px; border: 0; border-radius: 50%; background: rgba(4, 6, 11, .8); color: #cfcfcf; font: 14px/1 var(--sans); cursor: pointer; }
+.aw.side .aw-x { display: block; float: right; position: sticky; top: 0; width: 36px; height: 36px; margin: -12px -12px 0 2px; border: 0; border-radius: 50%; background: rgba(4, 6, 11, .8); color: #cfcfcf; font: 14px/1 var(--sans); cursor: pointer; }
 .aw-x:hover { color: #fff; }
 .aw-x:focus-visible { outline: 2px solid var(--cyan); }
 @media (prefers-reduced-motion: reduce) { .aw-pic, .aw-cue, .aw.side .aw-st, .aw.side.open .aw-st, .aw-st p, .aw.open .aw-st p { transition: none; } .aw-st p { transform: none; } }
