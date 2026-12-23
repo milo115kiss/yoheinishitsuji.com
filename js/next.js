@@ -776,6 +776,18 @@
       f.querySelector('.aw-x').addEventListener('click', e => { close(); if (!e.detail) pic.focus(); });
       f.addEventListener('focusout', e => { if (cur === f && f.classList.contains('side') && e.relatedTarget && !f.contains(e.relatedTarget)) close(); });
     });
+    // a light passes over the button of the picture that has come into view: one button at a time, then it rests
+    if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const seen = new Set(); let lit = null;
+      const next = () => {
+        if (lit || document.documentElement.classList.contains('motion-off')) return;
+        const c = [...seen].pop(); if (!c) return;
+        seen.clear(); if (cur && cur.contains(c)) return;
+        lit = c; c.classList.add('lit'); setTimeout(() => { c.classList.remove('lit'); lit = null; next(); }, 3100);
+      };
+      const io = new IntersectionObserver(es => { es.forEach(e => { if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); }); next(); }, { rootMargin: '-25% 0px -12% 0px', threshold: 1 });
+      all.forEach(f => io.observe(f.querySelector('.aw-cue.on')));
+    }
     let dx = 0, dy = 0, vw = innerWidth;                              // beside the picture, a tap elsewhere closes; scrolling does not
     addEventListener('pointerdown', e => { dx = e.clientX; dy = e.clientY; });
     addEventListener('pointerup', e => { if (cur && cur.classList.contains('side') && !cur.contains(e.target) && Math.hypot(e.clientX - dx, e.clientY - dy) < 10) close(); });

@@ -1494,7 +1494,25 @@ html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
 .aw-pic { display: block; position: relative; width: 100%; padding: 0; margin: 0; border: 0; border-radius: 8px; background: #000; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow: hidden;
   -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; transition: box-shadow .4s; }
 .aw-pic:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
-.aw-cue { position: absolute; right: 10px; bottom: 10px; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(0, 0, 0, .66); color: #dcdcdc; font: 11px/1.6 var(--mono); letter-spacing: .06em; transition: opacity .25s; }
+.aw-cue { position: absolute; right: 10px; bottom: 10px; box-sizing: border-box; height: 32px; padding: 0 15px; border-radius: 16px; background: rgba(0, 7, 11, .8); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); box-shadow: 0 2px 16px rgba(0, 0, 0, .35);
+  color: #c4effb; font: 500 12.5px/32px var(--mono); letter-spacing: .05em; white-space: nowrap; transition: opacity .25s, color .4s, box-shadow .4s; }
+.aw-cue.on::after { content: '+'; margin-left: 9px; color: var(--cyan); font-weight: 400; font-size: 15px; line-height: 1; }
+.aw-cue.off { box-shadow: inset 0 0 0 1px rgba(66, 192, 226, .55), 0 2px 16px rgba(0, 0, 0, .35); }
+.aw-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke: var(--cyan); }
+.aw-ring rect { width: calc(100% - 2px); height: calc(100% - 2px); }
+.aw-sheen { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.aw-sheen::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 46%; opacity: 0; transform: translateX(-110%) skewX(-18deg); background: linear-gradient(90deg, transparent, rgba(120, 221, 248, .34), transparent); }
+.aw-pic:hover .aw-cue.on, .aw-pic:focus-visible .aw-cue.on { color: #fff; box-shadow: 0 2px 16px rgba(0, 0, 0, .35), 0 0 20px rgba(66, 192, 226, .4); }
+/* one button at a time (js): the light passes, the two pieces travel half way round, then it rests */
+.aw-cue.lit { animation: aw-call 3s ease-in-out; }
+.aw-cue.lit .aw-ring { animation: aw-turn 3s cubic-bezier(.45, 0, .2, 1); }
+.aw-cue.lit .aw-sheen::before { animation: aw-sheen 1.7s .5s cubic-bezier(.4, 0, .3, 1) both; }
+@keyframes aw-call { 40%, 55% { color: #fff; box-shadow: 0 2px 16px rgba(0, 0, 0, .35), 0 0 22px rgba(66, 192, 226, .5); } }
+@keyframes aw-turn { to { stroke-dashoffset: -50; } }
+@keyframes aw-sheen { 0% { opacity: 0; transform: translateX(-110%) skewX(-18deg); } 20%, 80% { opacity: 1; } 100% { opacity: 0; transform: translateX(240%) skewX(-18deg); } }
+.motion-off .aw-cue, .motion-off .aw-cue .aw-ring, .motion-off .aw-cue .aw-sheen::before { animation: none; }
+@media (max-width: 560px) { .aw-cue { right: 8px; bottom: 8px; height: 30px; padding: 0 13px; font-size: 12px; line-height: 30px; }
+  .aw-pic[aria-controls="st-emptiness"] .aw-cue { right: auto; left: 8px; } }   /* its code is written at the lower right */
 .aw-cue.off { display: none; }
 .aw.open { z-index: 30; }
 .aw.open .aw-pic { box-shadow: 0 0 0 1px rgba(66, 192, 226, .45), 0 0 44px rgba(66, 192, 226, .16); }
@@ -1542,6 +1560,6 @@ html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
 .aw-x:hover { color: #fff; }
 .aw-x:focus-visible { outline: 2px solid var(--cyan); }
 @media (prefers-reduced-motion: reduce) { .aw-pic, .aw-cue, .aw.side .aw-st, .aw.side.open .aw-st, .aw-st p, .aw.open .aw-st p { transition: none; } .aw-st p { transform: none; }
-  .aw.open .aw-lit, .aw.open .aw-lit g { animation: none; } }
+  .aw.open .aw-lit, .aw.open .aw-lit g, .aw-cue, .aw-cue .aw-ring, .aw-cue .aw-sheen::before { animation: none !important; } }
 @media (scripting: none) { .aw-cue, .aw-x { display: none; } .aw-st { position: relative; visibility: visible; margin-top: 8px; } .aw-st p { opacity: 1; transform: none; } }
 @media print { .aw-cue, .aw-x { display: none; } }
