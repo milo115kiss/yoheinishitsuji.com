@@ -726,43 +726,61 @@
   }));
 
   /* ---------- award statements 2026-12-23: a mouse over an award picture, or a finger on it, brings up what the work says.
-     The text is in the page; here it is only opened and closed. Mouse: stays while you are on it. Touch: tap or hold to open;
-     tap it, the cross or anywhere else to close. Keyboard: Enter opens, Esc closes. ---------- */
+     The work itself always stays in view: with room beside the picture the words float up at its right, like a label on a
+     museum wall; without room they open under it, and on a phone the picture stays at the top while you read.
+     Mouse: open while you are on the picture or the words. Touch: tap or hold; tap the picture again to close (beside the
+     picture also the cross or a tap elsewhere). Keyboard: Enter opens and closes, Esc closes. ---------- */
   (() => {
     const all = [...document.querySelectorAll('.aw')]; if (!all.length) return;
     let cur = null, inT = 0, outT = 0;
-    const close = () => {
+    const room = f => document.documentElement.clientWidth - f.getBoundingClientRect().right - 28;
+    const beside = f => room(f) >= 250;
+    // opening or closing words above the page's reading point must not move what you are looking at
+    const steady = (el, fn) => { const y = el.getBoundingClientRect().top; fn(); const d = el.getBoundingClientRect().top - y; if (Math.abs(d) > 1) scrollBy({ top: d, behavior: 'instant' }); };
+    const shut = () => {
       clearTimeout(inT); clearTimeout(outT); if (!cur) return;
       cur.classList.remove('open'); cur.querySelector('.aw-pic').setAttribute('aria-expanded', 'false'); cur = null;
     };
-    const open = f => {
-      clearTimeout(inT); clearTimeout(outT); if (cur === f) return; close();
-      cur = f; f.classList.add('open'); f.querySelector('.aw-pic').setAttribute('aria-expanded', 'true');
+    const close = () => { if (cur && !cur.classList.contains('side')) steady(cur.querySelector('.aw-pic'), shut); else shut(); };
+    const open = (f, mouse) => {                                      // mouse: without room beside, the words float under the picture
+      clearTimeout(inT); clearTimeout(outT); if (cur === f) return;
+      const pic = f.querySelector('.aw-pic'), st = f.querySelector('.aw-st');
+      steady(pic, () => {
+        shut(); cur = f;
+        const side = beside(f), under = !side && !!mouse; f.classList.toggle('side', side || under); f.classList.toggle('under', under);
+        if (side || under) {
+          st.style.setProperty('--w', side ? Math.min(420, room(f)) + 'px' : '100%'); st.scrollTop = 0;
+          const b = f.getBoundingClientRect(), h = st.offsetHeight;              // keep the words inside the window
+          st.style.setProperty('--dy', (side ? Math.max(76 - b.top, Math.min(0, innerHeight - 16 - h - b.top))
+            : b.bottom + 14 + h > innerHeight && b.top - 14 - h > 70 ? -14 - h : b.height + 14) + 'px');
+        }
+        f.classList.add('open'); pic.setAttribute('aria-expanded', 'true');
+      });
     };
     all.forEach(f => {
-      const pic = f.querySelector('.aw-pic'), st = f.querySelector('.aw-st');
+      const pic = f.querySelector('.aw-pic');
       let type = '', holdT = 0, held = false;
-      f.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; clearTimeout(outT); clearTimeout(inT); inT = setTimeout(() => open(f), 140); });
-      f.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; clearTimeout(inT); if (cur === f) outT = setTimeout(close, 220); });
-      f.addEventListener('pointerdown', e => {
+      f.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; clearTimeout(outT); clearTimeout(inT); inT = setTimeout(() => open(f, true), 140); });
+      f.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; clearTimeout(inT); if (cur === f && f.classList.contains('side')) outT = setTimeout(close, 380); });
+      pic.addEventListener('pointerdown', e => {
         type = e.pointerType; held = false; clearTimeout(holdT);
         if (type !== 'mouse' && cur !== f) holdT = setTimeout(() => { held = true; open(f); }, 260);
       });
-      ['pointerup', 'pointercancel'].forEach(n => f.addEventListener(n, () => clearTimeout(holdT)));
+      ['pointerup', 'pointercancel'].forEach(n => pic.addEventListener(n, () => clearTimeout(holdT)));
       pic.addEventListener('contextmenu', e => { if (type && type !== 'mouse') e.preventDefault(); });
-      f.addEventListener('click', e => {
-        if (e.target.closest('.aw-x')) { close(); if (!e.detail) pic.focus(); return; }
+      pic.addEventListener('click', e => {
         if (held) { held = false; return; }                          // the finger that held it open has just lifted
-        if (e.detail && type === 'mouse') { open(f); return; }
-        if (cur !== f) open(f);
-        else if (!st.contains(e.target) || !String(getSelection())) close();
+        if (e.detail && type === 'mouse') { open(f, true); return; }
+        if (cur === f) close(); else open(f);
       });
-      f.addEventListener('focusout', e => { if (cur === f && e.relatedTarget && !f.contains(e.relatedTarget)) close(); });
+      f.querySelector('.aw-x').addEventListener('click', e => { close(); if (!e.detail) pic.focus(); });
+      f.addEventListener('focusout', e => { if (cur === f && f.classList.contains('side') && e.relatedTarget && !f.contains(e.relatedTarget)) close(); });
     });
-    let dx = 0, dy = 0;                                              // a tap elsewhere closes it; scrolling the page does not
+    let dx = 0, dy = 0, vw = innerWidth;                              // beside the picture, a tap elsewhere closes; scrolling does not
     addEventListener('pointerdown', e => { dx = e.clientX; dy = e.clientY; });
-    addEventListener('pointerup', e => { if (cur && !cur.contains(e.target) && Math.hypot(e.clientX - dx, e.clientY - dy) < 10) close(); });
-    addEventListener('keydown', e => { if (e.key === 'Escape' && cur) { const p = cur.querySelector('.aw-pic'), back = cur.contains(document.activeElement); close(); if (back) p.focus(); } });
+    addEventListener('pointerup', e => { if (cur && cur.classList.contains('side') && !cur.contains(e.target) && Math.hypot(e.clientX - dx, e.clientY - dy) < 10) close(); });
+    addEventListener('resize', () => { if (innerWidth !== vw) { vw = innerWidth; close(); } });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && cur) { const p = cur.querySelector('.aw-pic'), back = cur.contains(document.activeElement); close(); if (back) p.focus({ preventScroll: true }); } });
   })();
 
   /* ---------- essay pictures: each materialises line by line as it scrolls in.
