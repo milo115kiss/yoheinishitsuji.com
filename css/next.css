@@ -1497,6 +1497,8 @@ html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
 .aw-pic:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .aw-cue { position: absolute; right: 10px; bottom: 10px; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(0, 0, 0, .66); color: #dcdcdc; font: 11px/1.6 var(--mono); letter-spacing: .06em; transition: opacity .25s; }
 .aw.open { z-index: 30; }
+.aw.open .aw-pic:focus-visible { outline: none; }
+.aw.open .aw-pic:focus-visible + .aw-st { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .aw.open .aw-pic img { filter: brightness(.6); transform: scale(1.03); }
 .aw.open .aw-cue { opacity: 0; }
 .aw-st { position: absolute; left: 0; top: 0; width: 100%; min-height: 100%; box-sizing: border-box; padding: 20px 52px 22px 22px; border-radius: 8px; border: 1px solid rgba(66, 192, 226, .3);
