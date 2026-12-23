@@ -725,6 +725,46 @@
     document.getElementById(b.dataset.more)?.classList.add('all'); b.remove();
   }));
 
+  /* ---------- award statements 2026-12-23: a mouse over an award picture, or a finger on it, brings up what the work says.
+     The text is in the page; here it is only opened and closed. Mouse: stays while you are on it. Touch: tap or hold to open;
+     tap it, the cross or anywhere else to close. Keyboard: Enter opens, Esc closes. ---------- */
+  (() => {
+    const all = [...document.querySelectorAll('.aw')]; if (!all.length) return;
+    let cur = null, inT = 0, outT = 0;
+    const close = () => {
+      clearTimeout(inT); clearTimeout(outT); if (!cur) return;
+      cur.classList.remove('open'); cur.querySelector('.aw-pic').setAttribute('aria-expanded', 'false'); cur = null;
+    };
+    const open = f => {
+      clearTimeout(inT); clearTimeout(outT); if (cur === f) return; close();
+      cur = f; f.classList.add('open'); f.querySelector('.aw-pic').setAttribute('aria-expanded', 'true');
+    };
+    all.forEach(f => {
+      const pic = f.querySelector('.aw-pic'), st = f.querySelector('.aw-st');
+      let type = '', holdT = 0, held = false;
+      f.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; clearTimeout(outT); clearTimeout(inT); inT = setTimeout(() => open(f), 140); });
+      f.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; clearTimeout(inT); if (cur === f) outT = setTimeout(close, 220); });
+      f.addEventListener('pointerdown', e => {
+        type = e.pointerType; held = false; clearTimeout(holdT);
+        if (type !== 'mouse' && cur !== f) holdT = setTimeout(() => { held = true; open(f); }, 260);
+      });
+      ['pointerup', 'pointercancel'].forEach(n => f.addEventListener(n, () => clearTimeout(holdT)));
+      pic.addEventListener('contextmenu', e => { if (type && type !== 'mouse') e.preventDefault(); });
+      f.addEventListener('click', e => {
+        if (e.target.closest('.aw-x')) { close(); if (!e.detail) pic.focus(); return; }
+        if (held) { held = false; return; }                          // the finger that held it open has just lifted
+        if (e.detail && type === 'mouse') { open(f); return; }
+        if (cur !== f) open(f);
+        else if (!st.contains(e.target) || !String(getSelection())) close();
+      });
+      f.addEventListener('focusout', e => { if (cur === f && e.relatedTarget && !f.contains(e.relatedTarget)) close(); });
+    });
+    let dx = 0, dy = 0;                                              // a tap elsewhere closes it; scrolling the page does not
+    addEventListener('pointerdown', e => { dx = e.clientX; dy = e.clientY; });
+    addEventListener('pointerup', e => { if (cur && !cur.contains(e.target) && Math.hypot(e.clientX - dx, e.clientY - dy) < 10) close(); });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && cur) { const p = cur.querySelector('.aw-pic'), back = cur.contains(document.activeElement); close(); if (back) p.focus(); } });
+  })();
+
   /* ---------- essay pictures: each materialises line by line as it scrolls in.
      A diagram carries a magnifier (move over it, or hold a finger on it) so its small
      print can be read; the Abhidharma circle is rebuilt from its own pixels and scatters
