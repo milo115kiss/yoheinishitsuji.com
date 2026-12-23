@@ -566,8 +566,8 @@
     const rec = root.dataset.loops === '1';
     const lead = document.querySelector('.th-head > p:not(.eyebrow)');
     if (lead) lead.textContent = ja
-      ? (rec ? 'この端末では動きを軽くするため，短い録画で流しています．' : 'この端末では静止画で表示しています．') + '多くのスマホやパソコンでは，どれもコードからあなたのブラウザでその場で計算されます．フラクタルとその無限性を眺めてください．'
-      : (rec ? 'On this device the pieces play as short recordings, to keep the page light. ' : 'On this device the pieces are shown as stills. ') + 'On most phones and computers, each one is computed live in your browser from its code. Watch the fractals and their infinity.';
+      ? (rec ? 'この端末では動きを軽くするため，短い録画で流しています．' : 'この端末では静止画で表示しています．') + '多くのスマホやパソコンでは，あなたが見ているコードがその場で可視化されます．フラクタルとその無限性を眺めてください．'
+      : (rec ? 'On this device the pieces play as short recordings, to keep the page light. ' : 'On this device the pieces are shown as stills. ') + 'On most phones and computers, the code you are looking at is made visible live, in your browser. Watch the fractals and their infinity.';
     const eb = document.querySelector('.th-head .eyebrow'); if (eb) eb.textContent = eb.textContent.replace(/\s*·\s*live\s*$/i, '');
     document.querySelectorAll('p.live').forEach(p => { p.textContent = p.textContent.replace(/\s*·\s*live\s*$/i, ''); });
     document.querySelectorAll('figure.shader > figcaption').forEach(c => { c.textContent = rec ? (ja ? '録画' : 'Recording') : (ja ? '静止画' : 'Still'); });
