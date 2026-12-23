@@ -782,7 +782,7 @@
       const next = () => {
         if (lit || document.documentElement.classList.contains('motion-off')) return;
         const c = [...seen].pop(); if (!c) return;
-        seen.clear(); if (cur && cur.contains(c)) return;
+        seen.delete(c); if (cur && cur.contains(c)) return next();
         lit = c; c.classList.add('lit'); setTimeout(() => { c.classList.remove('lit'); lit = null; next(); }, 3100);
       };
       const io = new IntersectionObserver(es => { es.forEach(e => { if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); }); next(); }, { rootMargin: '-25% 0px -12% 0px', threshold: 1 });
