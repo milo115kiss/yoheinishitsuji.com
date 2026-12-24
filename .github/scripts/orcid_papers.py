@@ -262,6 +262,23 @@ def featured_putcodes():
         except Exception:
             return []
 
+# ---- a small theme name on each featured work, found from its title and venue ----
+# (Japanese, English, words that point to it); at most two per work, in this order.
+THEMES = [
+    ('惑星科学', 'Planetary science', r'\bmoon|lunar|moonquake|apollo|\bmars\b|planet|megaregolith|regolith'),
+    ('ゲーム理論', 'Game theory', r'game theory|evolutionary game|game approach|\bgames?\b'),
+    ('AI', 'AI', r'learning|neural|\blstm\b|\bllms?\b|vision-language|support[- ]vector|artificial intelligence|\bjsai\b|machine'),
+    ('エネルギー', 'Energy', r'geotherm|hydrogen|carbon|\bccus\b|transmutation|renewable|energy|fusion|lithium|reserve'),
+    ('地震学', 'Seismology', r'seism|earthquake|tremor|interferometr|h/v|elastic|impedance|facies'),
+    ('アート', 'Art', r'shader art|generative art|\bglsl\b|\bart\b'),
+]
+
+
+def themes(w, lang):
+    text = f"{w['title']} {w['venue']}".lower()
+    found = [ja if lang == 'ja' else en for ja, en, rx in THEMES if re.search(rx, text)]
+    return found[:2]
+
 def untrack(url):
     # drop analytics tags that some publishers add to their links (_gl, _ga, utm_..., gclid, fbclid)
     u = urllib.parse.urlsplit(url)
@@ -328,9 +345,12 @@ def render(items, lang, featured=()):
         meta = ' · '.join(html.escape(b) for b in (w['venue'], kind, yr) if b)
         rows.append(f'  <li><span>{t}</span><span class="yr">{meta}</span></li>' if meta else f'  <li><span>{t}</span></li>')
     picks = featured if FEATURED_LAYOUT else []
-    top = [rows[i] for i in picks]
+    top = []
+    for i in picks:  # each featured work with its themes in small type above the title
+        tags = ' · '.join(html.escape(x) for x in themes(items[i], lang))
+        top.append(rows[i].replace('  <li>', f'  <li><span class="yr">{tags}</span>', 1) if tags else rows[i])
     if top:  # the picked works on top; the whole list, newest first, under "Show all"
-        label = '主な論文' if lang == 'ja' else 'Selected papers'
+        label = '主要論文' if lang == 'ja' else 'Featured papers'
         more = f'すべて表示（{len(rows)}件・新しい順）' if lang == 'ja' else f'Show all {len(rows)} works, newest first'
         return (f'{START}\n<p class="mono small">{label}</p>\n<ul class="awards papers">\n' + '\n'.join(top) + '\n</ul>\n'
                 f'<details class="code papers-all"><summary>{more}</summary>\n<ul class="awards papers">\n'
