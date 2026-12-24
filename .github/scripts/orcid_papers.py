@@ -19,10 +19,10 @@ PAGES = {'science/index.html': 'en', 'science/jpn.html': 'ja'}
 START, END = '<!-- orcid:papers -->', '<!-- /orcid:papers -->'
 LIMIT = int(__import__('os').environ.get('ORCID_LIMIT', '0'))  # 0 = every work
 TYPES = {  # ORCID work type -> short label shown after the venue
-    'journal-article': '', 'conference-paper': 'Conference', 'conference-abstract': 'Abstract',
-    'conference-poster': 'Poster', 'preprint': 'Preprint', 'book-chapter': 'Chapter', 'book': 'Book',
+    'journal-article': '', 'conference-paper': 'Conference', 'conference-abstract': '',
+    'conference-poster': '', 'preprint': 'Preprint', 'book-chapter': 'Chapter', 'book': 'Book',
     'dissertation-thesis': 'Thesis', 'report': 'Report', 'patent': 'Patent', 'data-set': 'Data',
-    'conference-presentation': 'Talk', 'conference-output': 'Talk', 'lecture-speech': 'Talk',
+    'conference-presentation': '', 'conference-output': '', 'lecture-speech': '',  # how it was presented is not shown
 }
 SHOWN = 6  # newest works always in view; the rest open under "Show all"
 
@@ -215,6 +215,7 @@ def short_venue(v, year):
         m = re.match(rx, v, re.I)
         if m and rep is None:  # SIGGRAPH (Asia) YYYY plus its programme: Posters, Art Papers, ...
             part = re.sub(r'^\s*[:\-–]?\s*', '', m.group(2)).strip()
+            part = re.sub(r'^(?:Posters?|Talks?|Presentations?)$', '', part, flags=re.I)  # no presentation format
             return (m.group(1) + (' ' + part if part else '')).strip()
         if m:
             return rep.format(y=year).strip()
@@ -222,6 +223,7 @@ def short_venue(v, year):
     s = re.sub(r'^(?:The )?' + ORDINAL + r' ', '', s)
     s = re.sub(r'\s*\([^)]*\)\s*$', '', s)  # "(GET 2024)"
     s = re.sub(r' (?:and|&) Exhibition\b', '', s)
+    s = re.sub(r'\s+(?:Posters?|Poster Session|Talks?)$', '', s, flags=re.I)  # no presentation format
     if s != v and year and year not in s and re.search(r'Conference|Symposium|Workshop|Meeting|Congress', s):
         s = f'{s} {year}'
     return s
