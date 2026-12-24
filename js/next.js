@@ -7,9 +7,9 @@
   const W = window.SHADER_WORKS || {};
   const S = window.Stage || { set() {}, veil() {}, pause() {}, paused: () => false, ok: false };
   const ja = root.lang === 'ja';
-  const LATEST = W.latest ? window.SHADER_LATEST : null;
-  const still = k => 'url(' + (root.dataset.root || '') + 'img/still/' + k + '.webp'
-    + (k === 'latest' && LATEST ? '?v=' + encodeURIComponent(LATEST.id) : '') + ')';
+  // the newest works from X (js/latest.js), newest first, each the work x<post id>
+  const LATEST = [].concat(window.SHADER_LATEST || []).filter(e => e && W['x' + e.id]);
+  const still = k => 'url(' + (root.dataset.root || '') + 'img/still/' + k + '.webp)';
 
   /* ---------- header turns solid once you scroll ---------- */
   const bar = document.querySelector('.top');
@@ -364,22 +364,27 @@
     };
     requestAnimationFrame(step);
   };
-  // the newest post on X (js/latest.js) goes first in the list, marked as new, and opens the theatre
+  // the newest posts on X (js/latest.js) go first in the list, newest at the top, marked as new; the theatre opens on the newest
   const thList = th && th.querySelector('.th-list');
-  if (LATEST && thList && !thList.querySelector('[data-pick="latest"]')) {
-    const n = [...LATEST.code].length, d = new Date(LATEST.date + 'T00:00:00');
-    const day = isNaN(d) ? '' : ja ? `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日` : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    // posts are usually the code alone, so an untitled one goes by its date
-    const title = LATEST.title && LATEST.title !== 'untitled' ? LATEST.title : day || (ja ? '無題' : 'untitled');
-    const li = document.createElement('li'), b = document.createElement('button');
-    b.type = 'button'; b.className = 'latest'; b.dataset.pick = 'latest'; b.setAttribute('aria-pressed', 'false');
-    b.dataset.new = ja ? '最新' : 'New';
-    b.dataset.cap = ja ? `いちばん新しい作品．${day ? day + 'にXに投稿．' : ''}${n}文字．` : `The newest, posted on X${day ? ' on ' + day : ''}. ${n} characters.`;
-    const sp = (cls, text) => { const e = document.createElement(cls ? 'span' : 'b'); if (cls) e.className = cls; e.textContent = text; return e; };
-    const tb = sp('', title); tb.dataset.new = b.dataset.new;
-    b.append(sp('mono i', b.dataset.new), tb, sp('mono n', String(n)));
-    li.append(b); thList.prepend(li);
-    const nowEl = document.querySelector('[data-now]'); if (nowEl) nowEl.dataset.t_latest = title;
+  if (LATEST.length && thList && !thList.querySelector('.latest')) {
+    const nowEl = document.querySelector('[data-now]');
+    [...LATEST].reverse().forEach(e => {
+      const k = 'x' + e.id, top = e === LATEST[0];
+      const n = [...e.code].length, d = new Date(e.date + 'T00:00:00');
+      const day = isNaN(d) ? '' : ja ? `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日` : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      // posts are usually the code alone, so an untitled one goes by its date
+      const title = e.title && e.title !== 'untitled' ? e.title : day || (ja ? '無題' : 'untitled');
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.className = 'latest'; b.dataset.pick = k; b.setAttribute('aria-pressed', 'false');
+      b.dataset.new = top ? (ja ? '最新' : 'New') : (ja ? '新作' : 'Recent');
+      b.dataset.cap = ja ? `${top ? 'いちばん新しい作品' : '新しい作品'}．${day ? day + 'にXに投稿．' : ''}${n}文字．`
+        : `${top ? 'The newest' : 'A recent work'}, posted on X${day ? ' on ' + day : ''}. ${n} characters.`;
+      const sp = (cls, text) => { const x = document.createElement(cls ? 'span' : 'b'); if (cls) x.className = cls; x.textContent = text; return x; };
+      const tb = sp('', title); tb.dataset.new = b.dataset.new;
+      b.append(sp('mono i', b.dataset.new), tb, sp('mono n', String(n)));
+      li.append(b); thList.prepend(li);
+      if (nowEl) nowEl.dataset['t_' + k] = title;
+    });
   }
   // works picker 2026-12-21: how many works there are, the newest included
   { const pk = th && th.querySelector('[data-th-pick]'), nb = th ? th.querySelectorAll('[data-pick]').length : 0;
@@ -424,7 +429,7 @@
       const tb = btns.map((b, i) => {
         const li = document.createElement('li'), t = document.createElement('button'), k = b.dataset.pick;
         t.type = 'button'; t.setAttribute('aria-label', (b.querySelector('b') || b).textContent);
-        t.dataset.src = k === 'latest' ? still(k).slice(4, -1) : base + 'thumb/' + k + '.webp?v=f11c2afd';
+        t.dataset.src = /^x\d+$/.test(k) ? still(k).slice(4, -1) : base + 'thumb/' + k + '.webp?v=f11c2afd';
         t.addEventListener('click', () => show(i, true));
         li.append(t); ol.append(li); dots.append(document.createElement('i')); return t;
       });
@@ -532,7 +537,7 @@
     if (reduce || sd || root.dataset.loops || !('IntersectionObserver' in window)) return;
     root.dataset.loops = '1';
     const base = (root.dataset.root || '') + 'img/loop/';
-    const url = k => base + k + '.mp4' + (k === 'latest' && LATEST ? '?v=' + encodeURIComponent(LATEST.id) : '');
+    const url = k => base + k + '.mp4';
     const keyOf = el => { const m = /img\/still\/([\w-]+)\.webp/.exec(el.style.backgroundImage || ''); return m ? m[1] : null; };
     const sync = v => { if (v._in && !document.hidden && v._k) { const p = v.play(); if (p) p.catch(() => {}); } else if (!v.paused) v.pause(); };
     const vio = new IntersectionObserver(es => es.forEach(e => { e.target._in = e.isIntersecting; sync(e.target); }), { rootMargin: '120px 0px' });

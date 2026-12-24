@@ -1,4 +1,5 @@
-# Put a #つぶやきGLSL post on the home page as the newest work (first in "Your multiverse").
+# Put a #つぶやきGLSL post on the home page as a new work (first in "Your multiverse"). The three
+# newest stay; when a fourth comes in, the one added first drops out with its files.
 # Started from the iPhone share sheet (a Shortcut that sends the post's link here),
 # or by hand: Actions > Latest shader > Run workflow, and paste the post's link.
 # Only posts by @YoheiNishitsuji with the #つぶやきGLSL tag are taken, and only if the code compiles as a twigl
@@ -47,26 +48,26 @@ jobs:
       - name: Self-test (every piece on the site compiles)
         run: xvfb-run -a python3 .github/scripts/latest_shader.py --self-test .
       - name: Read the post and check its code
+        id: read
         if: github.event_name == 'workflow_dispatch'
         env:
           POST_URL: ${{ inputs.url }}
           DRY: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: xvfb-run -a python3 .github/scripts/latest_shader.py "$POST_URL" . $DRY
       - name: Render the newest work as a short loop (shown on weak phones instead of the still)
-        if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
-        run: xvfb-run -a python3 .github/scripts/make_loops.py . latest || echo "The loop could not be rendered; weak phones show the still."
+        if: github.event_name == 'workflow_dispatch' && !inputs.dry_run && steps.read.outputs.added == '1'
+        run: xvfb-run -a python3 .github/scripts/make_loops.py . "${{ steps.read.outputs.key }}" || echo "The loop could not be rendered; weak phones show the still."
       - name: Commit and publish
         if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$(git status --porcelain -- js/latest.js img/still/latest.webp img/loop/latest.mp4)" ]; then
-            echo "This post is already the latest."; exit 0
+          if [ -z "$(git status --porcelain -- js/latest.js img/still img/loop)" ]; then
+            echo "Nothing changed: this post is already one of the newest works."; exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add js/latest.js img/still/latest.webp
-          if [ -f img/loop/latest.mp4 ]; then git add img/loop/latest.mp4; fi
+          git add -A -- js/latest.js img/still img/loop
           git commit -m "Latest shader: $(grep -o 'https://x.com/YoheiNishitsuji/status/[0-9]*' js/latest.js | head -1)"
           for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
           # pushes made with the workflow's own token may not start a Pages build by themselves

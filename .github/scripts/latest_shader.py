@@ -9,10 +9,11 @@ the same one any site uses to embed a post; no account or key is needed.
 
 Only posts by @YoheiNishitsuji that carry #つぶやきGLSL are taken. The code has to compile as a twigl
 "geekest (300 es)" piece (the same wrapper js/shader.js uses), checked with Mesa,
-before anything is written. Writes js/latest.js and img/still/latest.webp.
+before anything is written. Keeps the three newest in js/latest.js (newest first), each with
+img/still/x<id>.webp; one that drops out loses its files. A post already among them changes nothing.
 Needs: moderngl, numpy, pillow, a Mesa GL (run under xvfb-run, glsl_zero_init=true).
 """
-import html, json, re, sys, time, urllib.parse, urllib.request
+import html, json, os, re, sys, time, urllib.parse, urllib.request
 from pathlib import Path
 
 ACCOUNT = 'YoheiNishitsuji'
@@ -20,6 +21,33 @@ TAG = '#つぶやきGLSL'
 MAX_CODE = 1200          # a post is at most 280 characters; this is only a guard
 UA = 'site-latest-shader/1.0 (+https://yoheinishitsuji.com)'
 DIRECTIVES = {'define', 'undef', 'if', 'ifdef', 'ifndef', 'else', 'elif', 'endif', 'pragma', 'extension', 'line'}
+KEEP = 3                 # the newest works shown first in the list; a fourth pushes out the one added first
+LATEST_HEAD = '/* Written by .github/workflows/latest-shader.yml from posts on X (newest first). Not edited by hand. */\n'
+
+
+def key_of(entry):
+    return 'x' + entry['id']
+
+
+def read_latest(site):
+    """The works in js/latest.js, newest first (an older single entry reads as a list of one)."""
+    f = site / 'js/latest.js'
+    m = re.search(r'window\.SHADER_LATEST = (.*);\s*$', f.read_text(), re.S) if f.exists() else None
+    v = json.loads(m.group(1)) if m else None
+    v = [v] if isinstance(v, dict) else (v or [])
+    return [e for e in v if isinstance(e, dict) and re.fullmatch(r'\d{5,25}', str(e.get('id', '')))]
+
+
+def write_latest(site, entries):
+    (site / 'js/latest.js').write_text(LATEST_HEAD + 'window.SHADER_LATEST = '
+                                       + json.dumps(entries, ensure_ascii=True, indent=0).replace('</', '<\\/') + ';\n')
+
+
+def output(name, value):
+    gh = os.environ.get('GITHUB_OUTPUT')
+    if gh:
+        with open(gh, 'a') as f:
+            f.write(f'{name}={value}\n')
 
 
 def fail(msg):
@@ -164,6 +192,10 @@ def main(argv):
     url, site = [a for a in argv if a != '--dry-run'][:2]
     site = Path(site)
     sid = status_id(url)
+    have = read_latest(site)
+    if any(e['id'] == sid for e in have):
+        print(f'This post is already one of the {len(have)} newest works on the site; nothing changes.')
+        output('added', '0'); return
     data = oembed(sid)
     author = (data.get('author_url') or '').rstrip('/').rsplit('/', 1)[-1]
     if author.lower() != ACCOUNT.lower():
@@ -196,8 +228,15 @@ def main(argv):
              'date': date_of(bq), 'code': code}
     print('--- chosen ---'); print(json.dumps(entry, ensure_ascii=False, indent=1))
     print(f'{len(code)} characters')
-    still = site / 'img/still/latest.webp'
-    out = Path('/tmp/latest.webp') if dry else still
+    key = key_of(entry)
+    keep = [entry] + have[:KEEP - 1]
+    drop = have[KEEP - 1:]
+    print('--- newest works after this ---')
+    for e in keep:
+        print(' ', key_of(e), e.get('date'), e.get('post'))
+    for e in drop:
+        print('  drops out:', key_of(e), e.get('date'), e.get('post'))
+    out = Path('/tmp') / (key + '.webp') if dry else site / 'img/still' / (key + '.webp')
     t0 = time.time()
     mean = gl.render(prog, 1280, 720, 3.0, out)
     print(f'still: {out} mean={mean:.1f} ({time.time() - t0:.1f}s)')
@@ -205,11 +244,16 @@ def main(argv):
         print('::warning::The still came out black in Mesa; it may still run in browsers.')
     if dry:
         return
-    js = ('/* Written by .github/workflows/latest-shader.yml from a post on X. Not edited by hand. */\n'
-          'window.SHADER_LATEST = ' + json.dumps(entry, ensure_ascii=True).replace('</', '<\\/') + ';\n')
-    (site / 'js/latest.js').write_text(js)
-    print('wrote js/latest.js and img/still/latest.webp')
-
+    write_latest(site, keep)
+    for e in drop:   # a work that drops out takes its picture and recording with it
+        for f in (site / 'img/still' / (key_of(e) + '.webp'), site / 'img/loop' / (key_of(e) + '.mp4')):
+            if f.exists():
+                f.unlink(); print('removed', f.relative_to(site))
+    for f in (site / 'img/still/latest.webp', site / 'img/loop/latest.mp4'):   # files of the single-latest version
+        if f.exists():
+            f.unlink(); print('removed', f.relative_to(site))
+    output('added', '1'); output('key', key)
+    print(f'wrote js/latest.js ({len(keep)} works) and img/still/{key}.webp')
 
 if __name__ == '__main__':
     main(sys.argv[1:])

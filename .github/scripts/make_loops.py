@@ -2,7 +2,8 @@
 
     xvfb-run -a python3 .github/scripts/make_loops.py SITE [KEY ...]
 
-With no keys, every piece in js/shader.js and the newest one in js/latest.js is rendered.
+With no keys, every piece in js/shader.js and the newest ones in js/latest.js are rendered
+(KEY 'latest' means the newest post).
 Each loop is 6 s at 24 fps: 7 s are rendered and the last second is cross-faded into the
 first, so the clip runs on without a seam. Software GL (Mesa) renders it, with
 glsl_zero_init=true so the pieces see zeroed variables as in WebGL. Output: img/loop/KEY.mp4
@@ -13,7 +14,7 @@ import json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ.setdefault('glsl_zero_init', 'true')
-from latest_shader import GL, wrapper
+from latest_shader import GL, wrapper, read_latest, key_of
 from glsl_init import fix as zero_init   # Mesa's glsl_zero_init misses variables declared in a for(...) header
 
 FPS, LOOP, FADE, LONG = 24, 6.0, 1.0, 480
@@ -22,10 +23,8 @@ FPS, LOOP, FADE, LONG = 24, 6.0, 1.0, 480
 def pieces(site):
     js = (site / 'js/shader.js').read_text()
     out = {k: c.replace("\\'", "'") for k, c in re.findall(r"\n    (\w+): \{\n      post: '[^']*',\n      code: '([^']*)'", js)}
-    lat = site / 'js/latest.js'
-    if lat.exists():
-        m = re.search(r'window\.SHADER_LATEST = (\{.*\});', lat.read_text())
-        if m: out['latest'] = json.loads(m.group(1))['code']
+    for e in read_latest(site):          # the newest works from X, keyed x<post id>
+        out[key_of(e)] = e['code']
     ar = {}
     m = re.search(r'SHADER_AR\s*=\s*(\{[^}]*\})', js)
     if m:
@@ -60,6 +59,8 @@ def main(argv):
     src, ar = pieces(site)
     wrap, gl = wrapper(site), GL()
     out = site / 'img/loop'; out.mkdir(parents=True, exist_ok=True)
+    newest = [key_of(e) for e in read_latest(site)]
+    want = [(newest[0] if newest else k) if k == 'latest' else k for k in want]   # 'latest': the newest post
     for k in want or list(src):
         if k not in src: print(k, 'not found'); continue
         a = ar.get(k, 16 / 9)
