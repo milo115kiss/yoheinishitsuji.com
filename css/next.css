@@ -1563,3 +1563,8 @@ html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
   .aw.open .aw-lit, .aw.open .aw-lit g, .aw-cue, .aw-cue .aw-ring, .aw-cue .aw-sheen::before { animation: none !important; } }
 @media (scripting: none) { .aw-cue, .aw-x { display: none; } .aw-st { position: relative; visibility: visible; margin-top: 8px; } .aw-st p { opacity: 1; transform: none; } }
 @media print { .aw-cue, .aw-x { display: none; } }
+
+/* science: Google Scholar and ORCID cards carry their logos */
+.card.has-logo { display: flex; align-items: center; gap: 14px; padding-left: 16px; }
+.card.has-logo .tx { padding-left: 0; }
+.card .logo { width: 28px; height: 28px; aspect-ratio: auto; object-fit: contain; flex: none; border-radius: 0; }
