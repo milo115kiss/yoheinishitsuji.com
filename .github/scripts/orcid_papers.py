@@ -226,6 +226,42 @@ def short_venue(v, year):
         s = f'{s} {year}'
     return s
 
+# ---- featured works: the ones picked on the ORCID record, shown first ----
+# The public API does not give this choice; ORCID's own record page reads it from featuredWorks.json.
+# That read may fail or change, so the last list read is kept in FEATURED_CACHE, and with nothing
+# picked (or nothing ever read) the newest works are shown first, as before.
+FEATURED_URL = f'https://orcid.org/{ORCID}/featuredWorks.json'
+FEATURED_CACHE = Path(__file__).resolve().parent.parent / 'data' / 'featured.json'
+FEATURED_LAYOUT = __import__('os').environ.get('ORCID_FEATURED', '0') == '1'
+
+
+def _pc(x):
+    if isinstance(x, dict):
+        x = x.get('value')
+    return str(x) if x not in (None, '') else ''
+
+
+def featured_putcodes():
+    try:
+        data = _get(FEATURED_URL)
+        if not isinstance(data, list):
+            raise ValueError('not a list')
+        picks = sorted(((int(w.get('featuredDisplayIndex') or 0), _pc(w.get('putCode'))) for w in data if isinstance(w, dict)),
+                       key=lambda p: p[0])
+        codes = [c for i, c in picks if c and i > 0] or [c for i, c in picks if c]
+        FEATURED_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        old = FEATURED_CACHE.read_text(encoding='utf-8') if FEATURED_CACHE.exists() else ''
+        new = json.dumps(codes) + '\n'
+        if new != old:
+            FEATURED_CACHE.write_text(new, encoding='utf-8')
+        return codes
+    except Exception as e:
+        print('featured works could not be read:', e)
+        try:
+            return json.loads(FEATURED_CACHE.read_text(encoding='utf-8'))
+        except Exception:
+            return []
+
 def untrack(url):
     # drop analytics tags that some publishers add to their links (_gl, _ga, utm_..., gclid, fbclid)
     u = urllib.parse.urlsplit(url)
@@ -264,7 +300,8 @@ def works(data):
         y = val(s, 'publication-date', 'year', 'value') or ''
         m = val(s, 'publication-date', 'month', 'value') or '00'
         d = val(s, 'publication-date', 'day', 'value') or '00'
-        out.append({'title': sentence_case(title), 'url': url, 'doi': doi, 'year': y,
+        codes = [_pc(w.get('put-code')) for w in sums]
+        out.append({'codes': codes, 'title': sentence_case(title), 'url': url, 'doi': doi, 'year': y,
                     'venue': venue_case(venue(clean(val(s, 'journal-title', 'value')))), 'type': s.get('type') or '',
                     'sort': f'{y or "0000"}-{m}-{d}'})
     out.sort(key=lambda w: (w['sort'], w['title']), reverse=True)
@@ -275,7 +312,7 @@ def works(data):
     return out
 
 
-def render(items, lang):
+def render(items, lang, featured=()):
     note = ('ORCID から毎日自動で更新' if lang == 'ja' else 'Updated daily from ORCID')
     rows = []
     for w in items:
@@ -290,6 +327,14 @@ def render(items, lang):
         yr = '' if w['year'] and w['year'] in w['venue'] else w['year']
         meta = ' · '.join(html.escape(b) for b in (w['venue'], kind, yr) if b)
         rows.append(f'  <li><span>{t}</span><span class="yr">{meta}</span></li>' if meta else f'  <li><span>{t}</span></li>')
+    picks = featured if FEATURED_LAYOUT else []
+    top = [rows[i] for i in picks]
+    if top:  # the picked works on top; the whole list, newest first, under "Show all"
+        label = '主な論文' if lang == 'ja' else 'Selected papers'
+        more = f'すべて表示（{len(rows)}件・新しい順）' if lang == 'ja' else f'Show all {len(rows)} works, newest first'
+        return (f'{START}\n<p class="mono small">{label}</p>\n<ul class="awards papers">\n' + '\n'.join(top) + '\n</ul>\n'
+                f'<details class="code papers-all"><summary>{more}</summary>\n<ul class="awards papers">\n'
+                + '\n'.join(rows) + '\n</ul>\n</details>\n' + f'<p class="mono small">{note}</p>\n{END}')
     out = f'{START}\n<ul class="awards papers">\n' + '\n'.join(rows[:SHOWN]) + '\n</ul>\n'
     if len(rows) > SHOWN:
         more = f'すべて表示（{len(rows)}件）' if lang == 'ja' else f'Show all {len(rows)} works'
@@ -333,8 +378,12 @@ def main():
         print(w['sort'], '|', w['type'], '|', w['venue'], '|', w['doi'], '|', w['title'])
     print(len(items), 'works')
     changed = []
+    codes = featured_putcodes()
+    print('featured put-codes:', codes)
+    featured = [i for c in codes for i, w in enumerate(items) if c in w['codes']]
+    print('featured works:', [items[i]['title'][:50] for i in featured])
     for rel, lang in PAGES.items():
-        new = update(root / rel, render(items, lang))
+        new = update(root / rel, render(items, lang, featured))
         if new is not None:
             changed.append(rel)
             if not dry:
