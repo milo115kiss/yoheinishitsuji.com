@@ -1570,3 +1570,8 @@ html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
 .card .logo { width: 28px; height: 28px; aspect-ratio: auto; object-fit: contain; flex: none; border-radius: 0; }
 .chip.has-logo { display: inline-flex; align-items: center; gap: 6px; }
 .chip .logo { width: auto; height: 14px; flex: none; }
+/* Spotify asks for an icon of at least 21px with half its height clear around it */
+.chip.has-logo.tall { padding-top: 4px; padding-bottom: 4px; }
+.chip .logo.spotify { height: 21px; margin-right: 4px; }
+/* a mark that sits quietly in a line of text */
+.inline-logo { height: .72em; width: auto; vertical-align: baseline; margin-right: .3em; }
