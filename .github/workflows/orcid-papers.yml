@@ -29,9 +29,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Preview (push)
         if: github.event_name == 'push'
+        env:
+          ORCID_FEATURED: '1'
         run: python3 .github/scripts/orcid_papers.py --dry-run .
       - name: Update the Papers list
         if: github.event_name != 'push'
+        env:
+          ORCID_FEATURED: '1'   # works featured on ORCID first; the whole list, newest first, under "Show all"
         run: python3 .github/scripts/orcid_papers.py .
       - name: Commit and publish when something changed
         if: github.event_name != 'push'

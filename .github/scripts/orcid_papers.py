@@ -263,21 +263,27 @@ def featured_putcodes():
             return []
 
 # ---- a small theme name on each featured work, found from its title and venue ----
-# (Japanese, English, words that point to it). Up to MAX_THEMES per work, in this order.
+# (Japanese, English, words that point to it). Up to MAX_THEMES per work, in this order;
+# a work on the Moon is Planets, not Earth.
 MAX_THEMES = 2
+EARTH_PLACES = r'argentina|chile|\bjapan\b|hokkaido|north sea|malarg|neuqu|nazca|andes'
 THEMES = [
+    ('アート', 'Art', r'shader art|generative art|\bglsl\b|\bart\b'),
     ('AI', 'AI', r'learning|neural|\blstm\b|\bllms?\b|vision-language|support[- ]vector|artificial intelligence|\bjsai\b|machine'),
     ('ゲーム理論', 'Game theory', r'game theory|evolutionary game|game approach|\bgames?\b'),
-    ('アート', 'Art', r'shader art|generative art|\bglsl\b|\bart\b'),
     ('エネルギー', 'Energy', r'geotherm|hydrogen|carbon|\bccus\b|transmutation|renewable|energy|fusion|lithium|reserve'),
-    ('惑星・地球', 'Planets & Earth', r'\bmoon|lunar|apollo|\bmars\b|planet|regolith|earthquake|tremor|moho|crust|slab|basin|tectonic|subsurface'),
+    ('惑星', 'Planets', r'\bmoon|lunar|apollo|\bmars\b|planet|regolith'),
+    ('地球', 'Earth', r'earthquake|tremor|moho|crust|slab|basin|tectonic|subsurface|' + EARTH_PLACES),
     ('波動', 'Waves', r'wave|seism|interferometr|reflection|elastic|acoustic|impedance|h/v|coda|quality factor|attenuation|\bq estimation|anisotropy|illumination'),
 ]
 
 
 def themes(w, lang):
     text = f"{w['title']} {w['venue']}".lower()
-    found = [ja if lang == 'ja' else en for ja, en, rx in THEMES if re.search(rx, text)]
+    found = [(ja, en) for ja, en, rx in THEMES if re.search(rx, text)]
+    if any(en == 'Planets' for _, en in found):
+        found = [f for f in found if f[1] != 'Earth']
+    found = [ja if lang == 'ja' else en for ja, en in found]
     return found[:MAX_THEMES]
 
 def untrack(url):
