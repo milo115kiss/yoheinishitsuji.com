@@ -271,9 +271,9 @@ THEMES = [
     ('AI', 'AI', r'learning|neural|\blstm\b|\bllms?\b|vision-language|support[- ]vector|artificial intelligence|\bjsai\b|machine'),
     ('アート', 'Art', r'shader art|generative art|\bglsl\b|\bart\b'),
     ('ゲーム理論', 'Game theory', r'game theory|evolutionary game|game approach|\bgames?\b'),
-    ('エネルギー', 'Energy', r'geotherm|hydrogen|carbon|\bccus\b|transmutation|renewable|energy|fusion|lithium|reserve'),
+    ('エネルギー', 'Energy', r'geotherm|hydrogen|carbon|\bccus\b|transmutation|renewable|energy|fusion|lithium|reserve|facies|reservoir|\bwells?\b'),  # facies and reservoirs: resource exploration
     ('惑星', 'Planets', r'\bmoon|lunar|apollo|\bmars\b|planet|regolith'),
-    ('地球', 'Earth', r'earthquake|tremor|moho|crust|slab|basin|tectonic|subsurface|facies|reservoir|\bwells?\b|' + EARTH_PLACES),
+    ('地球', 'Earth', r'earthquake|tremor|moho|crust|slab|basin|tectonic|subsurface|' + EARTH_PLACES),
     ('波動', 'Waves', r'wave|seism|interferometr|reflection|elastic|acoustic|impedance|h/v|coda|quality factor|attenuation|\bq estimation|anisotropy|illumination'),
 ]
 
