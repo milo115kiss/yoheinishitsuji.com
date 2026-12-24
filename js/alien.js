@@ -209,6 +209,10 @@
     c.restore();
   };
 
+  /* ID 0 is one being, so it is only ever in one place: at the name, on the Moon, or on its way
+     between them as grains. The peek below and the journeys at the end share this. */
+  const trip = { loc: 'name', fly: null, name: null, lit: false };
+
   /* ---------- ID 0 peeks out from behind the name: small, over the "s" of "tsu". The antenna shows
      first, then the eye pops up, looks about and slips down again; it comes back now and then
      while the name is in view. The drawing lies behind the letters and stops at the edge of the
@@ -217,7 +221,7 @@
     const h1 = document.querySelector('.hero h1[data-field]'), name = h1 && h1.querySelector('.reveal'); if (!name) return;
     const root = document.documentElement, reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, still = () => reduce || root.classList.contains('motion-off');
     const cv = document.createElement('canvas'); cv.className = 'alien-peek'; cv.setAttribute('aria-hidden', 'true');
-    const c = cv.getContext('2d'), Z = make('0'); let Q = null, raf = 0, t0 = 0, next = 0, seen = false, ready = false;
+    const Z = make('0'); let Q = null, raf = 0, t0 = 0, next = 0, seen = false, ready = false, turn = 0, out = 0;
     const place = () => {
       const all = [...name.querySelectorAll('.ch')], ch = all[all.length - 4]; // ...t [s] u j i
       if (!ch || ch.textContent !== 's') return;
@@ -241,14 +245,15 @@
     };
     const rise = a => 1 + 2.4 * (a - 1) ** 3 + 1.4 * (a - 1) ** 2; // up fast, a little too far, and back
     // how far out it is (0 hidden, 1 out), and where it looks, u seconds into one visit
-    const pose = u => {
+    const pose = (u, far) => {
+      if (far && u > 4.3) return [1 + .02 * Math.sin((u - 1.35) * 5), Math.min(1, (u - 4.3) / .3), .1]; // a look at the Moon before it goes
       if (u < .9) return [.02 + .3 * Math.min(1, u / .28) - (u > .62 ? .12 * Math.min(1, (u - .62) / .28) : 0), 0, 0];
       if (u < 1.35) return [.2 + .8 * rise((u - .9) / .45), 0, 0];
       if (u < 4.9) { const e = u - 1.35, g = (a, b) => Math.max(0, Math.min(1, (e - a) / (b - a))), w = v => v * v * (3 - 2 * v); return [1 + .02 * Math.sin(e * 5), -w(g(.5, .75)) + 2 * w(g(1.5, 1.8)) - w(g(2.7, 2.95)), .15]; }
       return [Math.max(0, 1 - ((u - 4.9) / .3) ** 2), 0, 0];
     };
-    const paint = (o, lx, ly, t, hold) => {
-      const { W, H, d, s, D } = Q; c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, W, H); if (o <= .001) return;
+    const paint = (o, lx, ly, t, hold, c = cv.getContext('2d')) => {
+      const { W, H, d, s, D } = Q; if (c.canvas === cv) out = o; c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, W, H); if (o <= .001) return;
       // out: the eye's centre stands a good quarter of its height above the edge; hidden: even the antenna is below it
       const cy = Q.y + D * (1.02 - 1.33 * o), e = Q.edge, drop = Q.em * .05;
       c.save(); c.beginPath(); c.moveTo(0, 0); c.lineTo(W, 0); c.lineTo(W, e[e.length - 1][1] + drop); for (let i = e.length - 1; i >= 0; i--) c.lineTo(e[i][0], e[i][1] + drop); c.lineTo(0, e[0][1] + drop); c.closePath(); c.clip();
@@ -258,20 +263,34 @@
       c.restore();
     };
     const go = () => { if (Q && ready && seen && !raf) raf = requestAnimationFrame(frame); };
-    let wake = 0;
+    let wake = 0; const paintOff = () => { if (Q) { paint(0); cv.style.opacity = ''; } };
+    trip.name = {
+      go, off: paintOff, fade: a => { cv.style.opacity = a >= 1 ? '' : a; },
+      // the figure as it is now (or, when it is hidden, as it would stand), with its place in the hero
+      sheet: (coming) => { if (!Q) return null; const H = cv.closest('.hero').getBoundingClientRect(), q = cv.getBoundingClientRect(), hidden = !coming && out < .1;
+        const o = document.createElement('canvas'); o.width = cv.width; o.height = cv.height; const x = o.getContext('2d', { willReadFrequently: true });
+        if (coming || hidden) { const [k, lx, ly] = pose(3.1); paint(k, lx, ly, 6.8, false, x); if (coming) { cv.style.opacity = 0; paint(k, lx, ly, 6.8); } } else x.drawImage(cv, 0, 0);
+        return { im: o, d: Q.d, x: q.left - H.left, y: q.top - H.top, dark: hidden }; },
+      // back at the name: a look round, and it slips down behind the letters
+      land: () => { cv.style.opacity = ''; t0 = performance.now() - 3100; turn += turn % 2; go(); },
+      rest: ms => { t0 = 0; next = performance.now() + ms; clearTimeout(wake); go(); },
+    };
     function frame(now) {
       raf = 0; if (!Q) return;
-      if (still()) { paint(1, 0, 0, 0, true); return; }
-      if (!t0) { if (!next) next = now + 1600; if (now < next) { paint(0); clearTimeout(wake); wake = setTimeout(go, next - now + 20); return; } t0 = now; }
-      const u = (now - t0) / 1000, [o, lx, ly] = pose(u); paint(o, lx, ly, u + 3.7);
+      if (still()) { cv.style.opacity = ''; paint(trip.lit ? 0 : 1, 0, 0, 0, true); return; }
+      if (trip.loc !== 'name') return;
+      if (!t0) { if (!next) next = now + 1600; if (now < next) { paint(0); clearTimeout(wake); wake = setTimeout(go, next - now + 20); return; } t0 = now; turn++; }
+      // every other visit goes on to the Moon; the ones between are the peek alone
+      const u = (now - t0) / 1000, far = trip.fly && turn % 2 && trip.can(), [o, lx, ly] = pose(u, far); paint(o, lx, ly, u + 3.7);
+      if (far && u >= 4.8) { t0 = 0; trip.fly('sun'); return; }
       if (u > 5.25) { t0 = 0; next = now + 13000 + Math.random() * 12000; paint(0); clearTimeout(wake); wake = setTimeout(go, next - now); return; }
       if (seen) raf = requestAnimationFrame(frame);
     }
-    new IntersectionObserver(es => { const v = es[0].isIntersecting; if (seen && !v) { t0 = 0; next = 0; } seen = v; go(); }).observe(h1);
+    new IntersectionObserver(es => { const v = es[0].isIntersecting; if (seen && !v && trip.loc === 'name') { t0 = 0; next = 0; paintOff(); } seen = v; go(); }).observe(h1);
     let was = still(); new MutationObserver(() => { if (still() === was) return; was = !was; t0 = 0; next = 0; go(); }).observe(root, { attributes: true, attributeFilter: ['class'] });
     let rs = 0; const again = () => { clearTimeout(rs); rs = setTimeout(place, 220); }; addEventListener('resize', again); new ResizeObserver(again).observe(h1);
     // after the web font has come and the letters have settled
-    const start = () => setTimeout(() => loadEye(() => { ready = true; place(); }), reduce ? 200 : 2600);
+    const start = () => setTimeout(() => loadEye(() => { place(); ready = true; if (Q && trip.ready) trip.ready(); go(); }), reduce ? 200 : 2600);
     (document.fonts ? document.fonts.ready : Promise.resolve()).then(start);
   })();
 
@@ -285,7 +304,7 @@
   const zero = () => { if (location.hash !== '#id0') return false; keep('0'); try { history.replaceState(null, '', location.pathname + location.search); } catch {} return true; };
   const came = zero();
   let A = make(id());
-  const meet = n => { A = make(n); if (n === '0') loadEye(() => wake()); };
+  const meet = n => { A = make(n); if (n === '0') loadEye(() => wake()); else if (trip.loc === 'home' && trip.reset) trip.reset(); };
   const words = () => A.name === '0' ? [ja ? 'おかえり，宇宙人' : 'Welcome home, alien', 'ID 0'] : ja ? [back ? 'また会えた，宇宙人' : 'あなたも，宇宙人', 'ID ' + A.name] : [back ? 'Hello again, alien' : 'You too, an alien', 'ID ' + A.name];
 
   const cv = document.createElement('canvas'); cv.className = 'alien-cv'; cv.setAttribute('aria-hidden', 'true');
@@ -296,14 +315,18 @@
   const say = document.createElement('p'); say.className = 'alien-say'; say.setAttribute('role', 'status');
   moon.append(night, cv); hero.append(b, say);
   const c = cv.getContext('2d');
-  if (A.name === '0') meet('0');
+  let homeA = 0; if (A.name === '0') { trip.loc = 'home'; homeA = 1; meet('0'); }
   // the real ground of the night side (moon-night.webp), fetched once the page has settled
   const ground = () => { night.style.backgroundImage = `url(${pic.getAttribute('src').replace(/moon\.webp.*$/, 'moon-night.webp')})`; };
   if (document.readyState === 'complete') setTimeout(ground, 900); else addEventListener('load', () => setTimeout(ground, 900));
 
   // the Moon's day side ends along this line (x at a height y, as parts of the picture)
   const dusk = y => y < .105 ? .455 : y < .21 ? .455 - (y - .105) * 1.38 : Math.max(.24, .31 - (y - .21) * .29);
-  let P = null; // { x, y, s, side, R } in the hero's own px
+  let P = null, S = null; // { x, y, s, side, R } in the hero's own px; S is where ID 0 lands on the sunlit side
+  // ID 0 on a sheet of its own, 2.4 times its size, so that it can fade as a whole
+  const Z = A.name === '0' ? A : make('0'), leaf = document.createElement('canvas');
+  const figure = (s, o, k = Math.min(2, devicePixelRatio || 1)) => { const n = Math.ceil(s * 2.4 * k); if (leaf.width !== n) leaf.width = leaf.height = n; const x = leaf.getContext('2d', { willReadFrequently: true });
+    x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, n, n); stand(x, Z, s * 1.2, s * 1.2, s, o); return leaf; };
   const place = () => {
     const H = hero.getBoundingClientRect(), w = pic.offsetWidth, mx = pic.offsetLeft, my = pic.offsetTop, phone = innerWidth <= 760;
     if (!w) return;
@@ -325,7 +348,24 @@
       }
       if (best) break;
     }
-    P = best; b.hidden = !P; cv.hidden = !P; if (!P) return;
+    P = best; b.hidden = !P; cv.hidden = !P;
+    // On the Moon ID 0 is as small as it can be and still read as the eye, there and at home alike
+    const small = phone ? 20 : 24; if (P) { P.z = small; P.zy = P.side ? 0 : -Z.foot * (P.s - small); }
+    // ID 0's own landing place: in the sunlight, clear of the text and of the visitor's alien
+    if (P) busy.push(P.side ? [P.x - P.s / 2 - 118, P.y - P.s / 2, P.x + P.s * .8, P.y + P.s / 2] : [P.x - 70, P.y - P.s / 2, P.x + 70, P.y + P.s / 2 + 40]);
+    S = null;
+    for (const s of [small, small - 3]) {
+      let top = 1e9;
+      for (let fy = .06; fy < .5; fy += .01) for (let fx = .02; fx < dusk(fy) - .03; fx += .01) {
+        const x = mx + fx * w, y = my + fy * w, h = s * .55, pad = phone ? 6 : 24;
+        if (Math.hypot(fx - .5, fy - .5) > .455 || x + s > Math.min(H.width, innerWidth) - 6 || y + h > innerHeight - 20) continue;
+        if (busy.some(r => x - h - pad < r[2] && x + s * .8 + pad > r[0] && y - h - pad < r[3] && y + h + pad > r[1])) continue;
+        const d = Math.hypot(fx - .24, fy - .24); if (d < top) { top = d; S = { x, y, s }; }
+      }
+      if (S) break;
+    }
+    if (trip.sized) trip.sized(H.width);
+    if (!P) return;
     P.R = phone ? innerWidth * .34 : Math.min(190, innerWidth * .26);
     const l = P.side ? P.s / 2 + 132 : 84, W = P.side ? l + P.s * 1.3 : 168, T = P.s / 2 + 12, Hh = T + P.s / 2 + (P.side ? 14 : 54), d = Math.min(2, devicePixelRatio || 1);
     Object.assign(P, { ox: l, oy: T, W, H: Hh, cx: P.x - (P.side ? 58 : 0), cy: P.y + (P.side ? 0 : 14) });
@@ -353,10 +393,15 @@
     if (held && finger && !calm()) { hx += (P.cx - hx) * .1; hy += (P.cy - hy) * .1; beamAt(hx, hy); }
     const lx = Math.max(-1, Math.min(1, (tx - P.x) / 90)), ly = Math.max(-1, Math.min(1, (ty - P.y) / 90)), m = words();
     c.clearRect(0, 0, P.W, P.H);
-    stand(c, A, P.ox, P.oy, P.s, { t: clock, still: calm(), look: held && !inside ? [0, 0] : [lx, ly] });
+    const o = { t: clock, still: calm(), look: held && !inside ? [0, 0] : [lx, ly] };
+    if (A.name !== '0') stand(c, A, P.ox, P.oy, P.s, o);
+    else { // ID 0 comes when it is called, so here it may be on its way, or away
+      const near = held || inside && Math.hypot(tx - P.x, ty - P.y) < P.R * .9; if (trip.call) trip.call(near);
+      const a = calm() ? 1 : homeA, s = P.z; if (a > .01) { c.globalAlpha = a; c.drawImage(figure(s, o), P.ox - s * 1.2, P.oy + P.zy - s * 1.2, s * 2.4, s * 2.4); c.globalAlpha = 1; }
+    }
     const f = getComputedStyle(root), jp = f.getPropertyValue('--sans') || 'sans-serif', mono = f.getPropertyValue('--mono') || 'monospace';
     c.textAlign = P.side ? 'right' : 'center'; c.textBaseline = 'middle'; c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = 5;
-    const X = P.side ? P.ox - P.s / 2 - 9 : P.ox, Y = P.side ? P.oy - 7 : P.oy + P.s / 2 + 15;
+    const X = P.side ? P.ox - (A.name === '0' ? P.z : P.s) / 2 - 9 : P.ox, Y = P.side ? P.oy - 7 : P.oy + P.s / 2 + 15;
     c.fillStyle = 'rgba(218,220,222,.96)'; c.font = `400 11px ${jp}`; c.fillText(m[0], X, Y);
     c.fillStyle = 'rgba(150,200,214,1)'; c.font = `400 11px ${mono}`; c.fillText(m[1], X, Y + 16); c.shadowBlur = 0;
     if (seen && (now < until && !calm() || held && pin)) raf = requestAnimationFrame(frame);
@@ -372,15 +417,113 @@
   b.addEventListener('keydown', e => { if (e.key === 'Escape' && held) close(); });
   let off = 0;
   const aim = e => { if (reduce) return; const H = hero.getBoundingClientRect(); tx = e.clientX - H.left; ty = e.clientY - H.top; finger = e.pointerType !== 'mouse'; clearTimeout(off); inside = true; wake(); };
-  const away = ms => { clearTimeout(off); off = setTimeout(() => { inside = false; }, ms); };
+  const away = ms => { clearTimeout(off); off = setTimeout(() => { inside = false; wake(); }, ms); };
   hero.addEventListener('pointermove', aim); hero.addEventListener('pointerdown', aim);
   hero.addEventListener('pointerleave', e => away(e.pointerType === 'mouse' ? 0 : 1400));
   hero.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') away(1400); });
   hero.addEventListener('pointercancel', () => away(600));
-  new IntersectionObserver(es => { seen = es[0].isIntersecting; b.classList.toggle('on', seen); wake(); }).observe(hero);
+  new IntersectionObserver(es => { seen = es[0].isIntersecting; b.classList.toggle('on', seen); if (!seen && trip.reset) trip.reset(); wake(); }).observe(hero);
   let rs = 0; const again = () => { clearTimeout(rs); rs = setTimeout(place, 160); };
   addEventListener('resize', again); new ResizeObserver(again).observe(hero.querySelector('.hero-in') || hero);
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(place); if (!pic.complete) pic.addEventListener('load', place);
   if (came) setTimeout(() => open(), 2800);
   addEventListener('hashchange', () => { if (zero()) { meet('0'); scrollTo(0, 0); open(); } });
+
+  /* ---------- ID 0's journeys. At the end of a peek it comes apart into grains, crosses over
+     behind the text, and gathers again on the sunlit side of the Moon; a little later it goes back
+     the same way. Each grain is a point of the figure that leaves and becomes a point of the one
+     that arrives. The dark side stays the visitor's own. In a browser that is ID 0 the alien there
+     is this same one: it comes when the light is touched, and leaves when it is dark again. Where
+     motion is reduced nothing flies; it is then either at the name or, while held, on the Moon. */
+  (() => {
+    if (!trip.name) return;
+    const air = document.createElement('canvas'); air.className = 'alien-air'; air.setAttribute('aria-hidden', 'true');
+    const x = air.getContext('2d'), sm = v => (v = Math.max(0, Math.min(1, v))) * v * (3 - 2 * v), mix = (a, b, k) => a + (b - a) * k, T = 2.5;
+    let box = null, width = 0, F = null, raf = 0, last = 0, sunA = 0, since = 0, litA = 0, near = false, seenLit = 0, timer = 0, ready = false, tick0 = 0;
+    trip.sized = w => {
+      if (width && Math.abs(w - width) > 2 && ready) trip.reset();
+      width = w; const d = Math.min(2, devicePixelRatio || 1), h = Math.min(hero.offsetHeight, Math.max(S ? S.y : 0, P ? P.y : 0, 260) + 260);
+      box = { w, h, d }; air.width = Math.round(w * d); air.height = Math.round(h * d); air.style.width = w + 'px'; air.style.height = h + 'px'; if (!air.isConnected) hero.append(air); spin();
+    };
+    trip.can = () => ready && !!S && !calm() && !F;
+    // where a figure is, and its lit points in the hero's px
+    const put = (loc, coming) => {
+      if (loc === 'name') return trip.name.sheet(coming);
+      const q = loc === 'sun' ? S : P && { x: P.x, y: P.y + P.zy, s: P.z }; if (!q) return null;
+      const d = Math.min(2, devicePixelRatio || 1), f = figure(q.s, { t: clock, look: [0, 0] }, d); return { im: f, d, x: q.x - q.s * 1.2, y: q.y - q.s * 1.2 };
+    };
+    const points = (q, n, ux, uy) => {
+      const { width: w, height: h } = q.im, px = q.im.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, all = [];
+      for (let i = 0; i < w * h; i++) { const a = px[i * 4 + 3]; if (a < 30) continue; const l = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 765 * a / 255; if (l > .09 && Math.random() < l * 1.5) all.push([q.x + (i % w + .5) / q.d, q.y + ((i / w | 0) + .5) / q.d, l]); }
+      if (!all.length) return null;
+      for (let i = all.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [all[i], all[j]] = [all[j], all[i]]; }
+      const L = Array.from({ length: n }, (_, i) => all[i % all.length]); L.area = all.length / q.d / q.d; return L.sort((a, b) => (b[0] - a[0]) * ux + (b[1] - a[1]) * uy); // the side that faces the way comes first
+    };
+    const mid = L => L.reduce((a, p) => [a[0] + p[0] / L.length, a[1] + p[1] / L.length], [0, 0]);
+    trip.fly = to => {
+      if (F || !ready || calm() || trip.loc === to) return;
+      const from = trip.loc, a = put(from, false); if (!a) return; const a2 = { ...a, im: copy(a.im) }, b = put(to, true); if (!b) return;
+      const dx = b.x - a.x, dy = b.y - a.y, D = Math.hypot(dx, dy) || 1, n = innerWidth <= 760 ? 620 : 950, A1 = points(a2, n, dx / D, dy / D), B1 = points(b, n, dx / D, dy / D); if (!A1 || !B1) return;
+      const m = mid(A1), e = mid(B1), lift = Math.min(150, D * .3), g = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+      F = { from, to, t0: 0, m, e, c: [(m[0] + e[0]) / 2, Math.max(24, Math.min(m[1], e[1]) - lift)], dark: !!a.dark, za: from === 'name' ? 1 : .7, zb: to === 'name' ? 1 : .7,
+        // where grains lie over one another each gives less, so a figure is never brighter in grains than it is whole
+        ta: Math.min(1, 1.5 * A1.area / n / (from === 'name' ? 1 : .5)), tb: Math.min(1, 1.5 * B1.area / n / (to === 'name' ? 1 : .5)), wide: Math.min(26, 8 + D * .035),
+        L: A1.map((p, i) => ({ p, q: B1[i], w: .55 * i / n + .22 * Math.random(), s: g(), v: g(), f: Math.random() * 6.28, z: .8 + Math.random() * .5 })) };
+      trip.loc = 'air'; spin();
+    };
+    const copy = im => { const o = document.createElement('canvas'); o.width = im.width; o.height = im.height; o.getContext('2d', { willReadFrequently: true }).drawImage(im, 0, 0); return o; };
+    const show = (loc, a) => { if (loc === 'name') trip.name.fade(a); else if (loc === 'sun') sunA = a; else { homeA = a; wake(); } };
+    const strength = loc => loc === 'name' ? 1 : loc === 'sun' ? .8 : .86 * litA;
+    const spin = () => { if (!raf && box && (F || trip.loc === 'sun' || sunA > 0)) { last = 0; raf = requestAnimationFrame(tick); } };
+    function land(to) {
+      F = null; trip.loc = to;
+      if (to === 'name') { trip.name.land(); if (near) trip.fly('home'); }
+      else if (to === 'sun') { since = performance.now(); }
+      else { seenLit = performance.now(); clearTimeout(timer); timer = setTimeout(dusky, 1000); }
+    }
+    // the dark side again unlit for a while: ID 0 goes back to the name
+    const dusky = () => { clearTimeout(timer); if (trip.loc !== 'home' || calm()) return; if (near) seenLit = performance.now(); if (performance.now() - seenLit > 6000) trip.fly('name'); else timer = setTimeout(dusky, 1000); };
+    function tick(now) {
+      raf = 0; if (!box) return; if (calm()) { trip.reset(); return; }
+      if (!F && last && now - last < 30) { raf = requestAnimationFrame(tick); return; }
+      const dt = last ? Math.min(.08, (now - last) / 1000) : .016; last = now; tick0 += dt; litA += ((near ? 1 : 0) - litA) * Math.min(1, dt * 3);
+      x.setTransform(box.d, 0, 0, box.d, 0, 0); x.clearRect(0, 0, box.w, box.h);
+      if (F) {
+        if (!F.t0) F.t0 = now; const u = (now - F.t0) / 1000; show(F.from, F.dark ? 0 : 1 - sm(u / .55)); show(F.to, sm((u - T + .5) / .8));
+        if (sunA > .01) sunny();
+        const sa = F.dark ? 0 : strength(F.from), ea = strength(F.to), B = Array.from({ length: 48 }, () => []), { m, e, c: k } = F, px = -(e[1] - m[1]), py = e[0] - m[0], pl = Math.hypot(px, py) || 1, end = 1 - sm((u - T + .15) / .6), start = sm(u / .3);
+        for (const g of F.L) {
+          const v = Math.max(0, Math.min(1, (u - g.w) / (T - .85))), t = v < .5 ? 4 * v * v * v : 1 - (2 - 2 * v) ** 3 / 2, h = Math.sin(Math.PI * t), i = 1 - t;
+          const bx = i * i * m[0] + 2 * i * t * k[0] + t * t * e[0], by = i * i * m[1] + 2 * i * t * k[1] + t * t * e[1], loose = 1 - .45 * h, z = mix(F.za, F.zb, t), side = h * z * (g.s * F.wide + 3 * Math.sin(t * 8 + g.f)), along = h * z * g.v * F.wide * 1.6;
+          const X = bx + mix(g.p[0] - m[0], g.q[0] - e[0], t) * loose + (px * side + py * along) / pl, Y = by + mix(g.p[1] - m[1], g.q[1] - e[1], t) * loose + (py * side - px * along) / pl;
+          const l = mix(g.p[2] * sa * mix(1, F.ta, (1 - h) ** 2), g.q[2] * ea * mix(1, F.tb, (1 - h) ** 2), t) * (1 - .25 * h) + .2 * h; if (l > .006) B[Math.min(47, l * 48 | 0)].push(X, Y, g.z * z);
+        }
+        const cool = 1 - sm(F.to === 'name' ? 1 - u / T : u / T); // blue-white at the name, the Moon's grey over there
+        x.save(); x.globalCompositeOperation = 'lighter';
+        B.forEach((L, l) => { const a = Math.min(1, (l + .5) / 46) * start * end; x.fillStyle = `rgba(${mix(214, 176, cool) | 0},${mix(216, 226, cool) | 0},${mix(216, 238, cool) | 0},${a})`; for (let i = 0; i < L.length; i += 3) x.fillRect(L[i] - L[i + 2] / 2, L[i + 1] - L[i + 2] / 2, L[i + 2], L[i + 2]); });
+        x.restore();
+        if (u > T + .5) { const { from, to } = F; show(from, from === 'name' ? 1 : 0); if (from === 'name') trip.name.off(); show(to, 1); land(to); }
+      } else if (trip.loc === 'sun') { sunny(); if (near) trip.fly('home'); else if (now - since > 9000) trip.fly('name'); }
+      if (F || trip.loc === 'sun') raf = requestAnimationFrame(tick);
+    }
+    // in the sunlight: the same greys as the ground, a little clearer where the torch passes
+    const sunny = () => {
+      if (!S) return; const d = inside ? Math.hypot(tx - S.x, ty - S.y) : 1e4, near = Math.max(0, 1 - d / 170), w = Math.sin(tick0 * .9), look = d < 400 ? [Math.max(-1, Math.min(1, (tx - S.x) / 90)), Math.max(-1, Math.min(1, (ty - S.y) / 90))] : [Math.max(-1, Math.min(1, w * 1.6)), -.15];
+      const f = figure(S.s, { t: tick0, look }), n = S.s * 2.4; x.save(); x.globalAlpha = sunA * (.8 + .2 * near); x.drawImage(f, S.x - n / 2, S.y - n / 2, n, n); x.restore();
+    };
+    // the light on the dark side, in a browser that is ID 0
+    trip.call = v => {
+      near = v; if (v) seenLit = performance.now();
+      if (calm()) { clearTimeout(timer); if (v !== trip.lit) { if (v) { trip.lit = true; trip.name.go(); } else timer = setTimeout(() => { if (near) return; trip.lit = false; trip.name.go(); }, 1400); } return; }
+      if (v && ready && !F && trip.loc !== 'home') trip.fly('home');
+    };
+    // hidden behind the name, with nothing in the air
+    trip.reset = () => {
+      F = null; sunA = 0; near = near && A.name === '0'; clearTimeout(timer); cancelAnimationFrame(raf); raf = 0; if (box) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, air.width, air.height); }
+      const was = trip.loc; trip.loc = near && ready ? 'home' : 'name'; homeA = trip.loc === 'home' ? 1 : 0; if (was !== 'name') trip.name.off(); if (trip.loc === 'name') trip.name.rest(2500); else timer = setTimeout(dusky, 1000);
+    };
+    trip.ready = () => { ready = true; if (A.name === '0' && near && !calm()) { trip.loc = 'home'; homeA = 1; seenLit = performance.now(); timer = setTimeout(dusky, 1000); } else { trip.loc = 'name'; homeA = 0; if (calm()) trip.lit = near && A.name === '0'; } };
+    let was = calm(); new MutationObserver(() => { if (calm() === was) return; was = !was; trip.lit = was && near; trip.reset(); trip.name.go(); wake(); }).observe(root, { attributes: true, attributeFilter: ['class'] });
+    place();
+  })();
 })();
