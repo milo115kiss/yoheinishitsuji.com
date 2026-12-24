@@ -49,3 +49,8 @@
 .alien-peek { position: absolute; z-index: 0; pointer-events: none; }
 /* ID 0 on its way between the name and the Moon: over the Moon, behind the text */
 .hero .alien-air { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
+/* the button that goes with ID 0, at the name and on the Moon */
+.alien-tap { position: absolute; z-index: 2; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.alien-tap[hidden] { display: none; }
+.alien-tap.flying { pointer-events: none; }
+.alien-tap:focus-visible { outline: 1px solid rgba(66, 192, 226, .7); outline-offset: 1px; }
