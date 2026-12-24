@@ -423,7 +423,7 @@
     const o = { t: clock, still: calm(), look: held && !inside ? [0, 0] : [lx, ly] };
     if (A.name !== '0') stand(c, A, P.ox, P.oy, P.s, o);
     else { // ID 0 comes when it is called, so here it may be on its way, or away
-      const at = inside && Math.hypot(tx - P.x, ty - P.y) < P.R * .9, near = held || at && !trip.shy; if (!at) trip.shy = false; if (trip.call) trip.call(near);
+      const at = inside && Math.hypot(tx - P.x, ty - P.y) < P.R * .9, near = held || at && !trip.shy && !(trip.on && trip.on(tx, ty)); if (!at || trip.shy.x && Math.hypot(tx - trip.shy.x, ty - trip.shy.y) > 60) trip.shy = false; if (trip.call) trip.call(near);
       const a = calm() ? 1 : homeA, s = P.z; if (a > .01) { c.globalAlpha = a; c.drawImage(figure(s, o), P.ox - s * 1.2, P.oy + P.zy - s * 1.2, s * 2.4, s * 2.4); c.globalAlpha = 1; }
     }
     const f = getComputedStyle(root), jp = f.getPropertyValue('--sans') || 'sans-serif', mono = f.getPropertyValue('--mono') || 'monospace';
@@ -518,11 +518,12 @@
     };
     tap.addEventListener('click', () => {
       if (F || !ready) return; const to = trip.loc === 'sun' ? 'name' : 'sun'; if (to === 'sun' && (trip.loc !== 'name' || !trip.name.here())) return;
-      if (!calm()) { sent = to === 'sun'; trip.fly(to); return; }
+      if (!calm()) { sent = to === 'sun'; if (!sent && inside) trip.shy = { x: tx, y: ty }; trip.fly(to); return; }
       if (to === 'sun' && !S) return; // where nothing moves it is simply there, or here
       nook = false; still(); trip.loc = to; sunA = to === 'sun' ? 1 : 0; if (to === 'sun') trip.name.off(); else { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, air.width, air.height); trip.name.rest(700); } spin(); trip.aim();
     });
-    // a finger on ID 0 is meant for ID 0, not for the torch
+    // a finger or a pointer on ID 0 is meant for ID 0, not for the torch or the little light
+    trip.on = (x, y) => { const q = trip.loc === 'sun' && spot(); return !!q && Math.hypot(x - q.x, y - q.y) < 46; };
     for (const k of ['pointerdown', 'pointermove', 'pointerup']) tap.addEventListener(k, e => { if (e.pointerType !== 'mouse') e.stopPropagation(); });
     trip.back = () => { if (A.name !== '0' || trip.loc !== 'home' || F || !ready || calm()) return false; trip.shy = true; if (held) close(); near = false; clearTimeout(timer); trip.fly('name'); return true; };
     trip.sized = w => {
