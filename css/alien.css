@@ -1,0 +1,21 @@
+/* the visitor's alien on the Moon's dark side (js/alien.js) */
+.alien-cv { position: absolute; z-index: 0; pointer-events: none; }
+.alien-light { position: absolute; z-index: 2; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; --k: 0; }
+/* while the alien is out, the keyboard ring goes around the figure, not across its face */
+.alien-light[aria-expanded='true']:focus-visible { outline: 1px solid rgba(66, 192, 226, .5); outline-offset: calc(var(--s, 60px) / 2 - 14px); border-radius: 50%; }
+.alien-light[hidden], .alien-cv[hidden] { display: none; }
+.alien-light::before { content: ''; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #d9f6ff;
+  box-shadow: 0 0 6px 1px rgba(66, 192, 226, .9), 0 0 18px 4px rgba(66, 192, 226, .35); opacity: calc(.75 * (1 - var(--k))); }
+@media (prefers-reduced-motion: no-preference) {
+  .alien-light.on::before { animation: alien-twinkle 7.3s ease-in-out infinite; }
+  .motion-off .alien-light::before { animation: none; }
+}
+@keyframes alien-twinkle {
+  0%, 100% { opacity: calc(.3 * (1 - var(--k))); transform: scale(.8); }
+  9% { opacity: calc(1 * (1 - var(--k))); transform: scale(1.15); }
+  15% { opacity: calc(.45 * (1 - var(--k))); transform: scale(.9); }
+  21% { opacity: calc(.9 * (1 - var(--k))); transform: scale(1.05); }
+  46% { opacity: calc(.35 * (1 - var(--k))); transform: scale(.8); }
+  68% { opacity: calc(.75 * (1 - var(--k))); transform: scale(1); }
+}
+.alien-say { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
