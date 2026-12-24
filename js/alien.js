@@ -178,10 +178,10 @@
   /* The same figure standing on the Moon: small, in the Moon's own greys with only a breath of its
      tint, lit from the left as the picture is, with a shadow on the ground to the right. */
   const stand = (c, A, x, y, s, o = {}) => {
-    const t = (o.t || 0) * A.beat, sway = Math.sin(t * 1.1) * .008, look = o.look || [0, 0], X = v => x + v * s, Y = v => y - (v + sway) * s, fy = y - A.foot * s, px = Math.max(.62, s / 62);
+    const up = o.up || 0, t = (o.t || 0) * A.beat + (o.legs || 0), sway = Math.sin(t * 1.1) * .008, look = o.look || [0, 0], X = v => x + v * s, Y = v => y - up - (v + sway) * s, fy = y - A.foot * s, px = Math.max(.62, s / 62);
     c.save();
     // the shadow: darkest under the feet, then long and thin over the ground, away from the Sun
-    c.save(); c.translate(x, fy - s * .02);
+    c.save(); c.translate(x + up * .9, fy - s * .02); c.globalAlpha = 1 / (1 + up * .12);
     for (const [w, h, dx, a] of [[.3, .05, .04, .7], [.44, .075, .24, .42], [.62, .1, .46, .26]]) {
       c.save(); c.translate(dx * s, dx * s * .1); c.rotate(.1); c.scale(w * s, h * s); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(.55, `rgba(0,0,0,${a * .7})`); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore();
     }
@@ -376,16 +376,17 @@
     const small = phone ? 20 : 24; if (P) { P.z = small; P.zy = P.side ? 0 : -Z.foot * (P.s - small); }
     // beside the hidden alien, on the same ground, on the side the Sun comes from
     N = P && { x: P.x - (phone ? 42 : 54), y: P.y - (P.s - small) * Z.foot + 2, s: small };
+    if (N) { const words = busy.slice(), h = small * .55, n = N, w = phone ? 15 : 30; N.ok = (x, y) => x > n.x - w && x < n.x + 3 && y > n.y - 4 && y < n.y + 3 && !words.some(r => x - h < r[2] && x + small * .8 > r[0] && y - h < r[3] && y + h > r[1]); }
     // ID 0's own landing place: in the sunlight, clear of the text and of the visitor's alien
     if (P) busy.push(P.side ? [P.x - P.s / 2 - 118, P.y - P.s / 2, P.x + P.s * .8, P.y + P.s / 2] : [P.x - 70, P.y - P.s / 2, P.x + 70, P.y + P.s / 2 + 40]);
     S = null;
     for (const s of [small, small - 3]) {
+      const h = s * .55, pad = phone ? 6 : 24, right = Math.min(H.width, innerWidth) - 6, low = innerHeight - 20;
+      const ok = (x, y) => { const fx = (x - mx) / w, fy = (y - my) / w; return fx > .02 && fx < dusk(fy) - .03 && Math.hypot(fx - .5, fy - .5) <= .455 && x + s <= right && y + h <= low && !busy.some(r => x - h - pad < r[2] && x + s * .8 + pad > r[0] && y - h - pad < r[3] && y + h + pad > r[1]); };
       let top = 1e9;
       for (let fy = .06; fy < .5; fy += .01) for (let fx = .02; fx < dusk(fy) - .03; fx += .01) {
-        const x = mx + fx * w, y = my + fy * w, h = s * .55, pad = phone ? 6 : 24;
-        if (Math.hypot(fx - .5, fy - .5) > .455 || x + s > Math.min(H.width, innerWidth) - 6 || y + h > innerHeight - 20) continue;
-        if (busy.some(r => x - h - pad < r[2] && x + s * .8 + pad > r[0] && y - h - pad < r[3] && y + h + pad > r[1])) continue;
-        const d = Math.hypot(fx - .24, fy - .24); if (d < top) { top = d; S = { x, y, s }; }
+        const x = mx + fx * w, y = my + fy * w; if (!ok(x, y)) continue;
+        const d = Math.hypot(fx - .24, fy - .24); if (d < top) { top = d; S = { x, y, s, ok }; }
       }
       if (S) break;
     }
@@ -442,7 +443,7 @@
   b.addEventListener('blur', () => { if (held && reduce) close(); });
   b.addEventListener('keydown', e => { if (e.key === 'Escape' && held) close(); });
   let off = 0;
-  const aim = e => { if (reduce) return; const H = hero.getBoundingClientRect(); tx = e.clientX - H.left; ty = e.clientY - H.top; finger = e.pointerType !== 'mouse'; clearTimeout(off); inside = true; wake(); };
+  const aim = e => { if (reduce) return; const H = hero.getBoundingClientRect(); tx = e.clientX - H.left; ty = e.clientY - H.top; finger = e.pointerType !== 'mouse'; clearTimeout(off); inside = true; trip.moved = performance.now(); wake(); };
   const away = ms => { clearTimeout(off); off = setTimeout(() => { inside = false; wake(); }, ms); };
   hero.addEventListener('pointermove', aim); hero.addEventListener('pointerdown', aim);
   hero.addEventListener('pointerleave', e => away(e.pointerType === 'mouse' ? 0 : 1400));
@@ -465,13 +466,40 @@
     if (!trip.name) return;
     const air = document.createElement('canvas'); air.className = 'alien-air'; air.setAttribute('aria-hidden', 'true');
     const x = air.getContext('2d'), sm = v => (v = Math.max(0, Math.min(1, v))) * v * (3 - 2 * v), mix = (a, b, k) => a + (b - a) * k, T = 2.5;
-    let box = null, width = 0, F = null, raf = 0, last = 0, sunA = 0, since = 0, litA = 0, near = false, seenLit = 0, timer = 0, ready = false, tick0 = 0, nook = false, glow = 0, shape = 0, sent = false;
+    let box = null, width = 0, F = null, raf = 0, last = 0, sunA = 0, since = 0, litA = 0, near = false, seenLit = 0, timer = 0, ready = false, tick0 = 0, nook = false, glow = 0, shape = 0, sent = false, stay = 0;
     /* Until a visitor has met their own alien, ID 0 lands right beside its hiding place and gives a
        hint: its eye lights the ground a little, it looks over there and back at you, and against the
        lit ground a shape stands out for a moment, and blinks. Nothing more is shown, and no ID.
        Afterwards ID 0 goes to its own place in the sunlight. */
-    const hint = document.createElement('canvas'), hc = hint.getContext('2d'), HINT = 6300; hint.className = 'alien-hint'; hint.setAttribute('aria-hidden', 'true'); moon.append(hint);
-    const tells = () => !met && A.name !== '0' && !!N && soil.complete && soil.naturalWidth > 0, spot = () => (nook && N ? N : S);
+    const hint = document.createElement('canvas'), hc = hint.getContext('2d'), HINT = 8800; hint.className = 'alien-hint'; hint.setAttribute('aria-hidden', 'true'); moon.append(hint);
+    const tells = () => !met && A.name !== '0' && !!N && soil.complete && soil.naturalWidth > 0, base = () => (nook && N ? N : S), spot = () => { const q = base(); return q && { x: q.x + roam.x, y: q.y + roam.y, s: q.s }; };
+    /* On the Moon it does not stand like a statue: it waits a while, looks about, shuffles or skips a
+       little way, or jumps once, slowly, as things fall there. Chance picks what, where to and when,
+       always close to where it landed and clear of the words and the Moon's edge. With the pointer
+       just come to it, it stops and looks up, so that it is easy to catch. */
+    const roam = { x: 0, y: 0, h: 0, legs: 0, gx: 0, gy: 0, look: [0, 0], leg: null, more: [], wait: 0 }, any = (a, b) => a + (b - a) * Math.random();
+    const still = () => Object.assign(roam, { x: 0, y: 0, h: 0, legs: 0, gx: 0, gy: 0, look: [0, 0], leg: null, more: [], wait: any(.7, 1.6), ax: 0, ay: 0 });
+    const stroll = (u, dt, left) => {
+      const q = base(), g = roam; if (!q) return; const d = inside ? Math.hypot(tx - q.x - g.x, ty - q.y - g.y) : 1e4, told = nook && u < 5.4, hold = told || d < 46 && performance.now() - trip.moved < 2500;
+      if (g.leg) {
+        const l = g.leg, k = Math.min(1, l.k += dt / l.d), e = l.h ? k : sm(k); g.x = mix(l.x0, l.x1, e); g.y = mix(l.y0, l.y1, e); g.h = l.h * 4 * k * (1 - k); g.legs += dt * l.q;
+        if (k >= 1 || hold && !l.h) { g.h = 0; g.leg = !hold && g.more.shift() || null; if (!g.leg) { g.more = []; g.wait = u + any(.5, 2.4); g.look = [any(-.5, .5), any(-.1, .15)]; } }
+      } else if (!hold && u > g.wait && left > 1.6) {
+        const c = Math.random(), wide = innerWidth <= 760 ? 15 : 32, leg = (x0, y0, x1, y1, d, h, q) => ({ x0, y0, x1, y1, d, h, q, k: 0 });
+        if (c < .14) g.leg = leg(g.x, g.y, g.x, g.y, .95, q.s * .27, 2); // one slow jump
+        else if (c < .3) { g.look = [any(-1, 1), any(-.3, .2)]; g.wait = u + any(.7, 1.6); } // only a look
+        else for (let i = 0; i < 14 && !g.leg; i++) {
+          const x = any(-wide, wide), y = any(-wide * .3, wide * .3), D = Math.hypot(x - g.x, y - g.y); if (D < 7 || D > wide * 1.1 || !q.ok(q.x + x, q.y + y) || !q.ok(q.x + (x + g.x) / 2, q.y + (y + g.y) / 2)) continue;
+          const n = c < .62 ? 1 : Math.max(1, Math.round(D / 8)), way = Array.from({ length: n }, (_, j) => leg(mix(g.x, x, j / n), mix(g.y, y, j / n), mix(g.x, x, (j + 1) / n), mix(g.y, y, (j + 1) / n), n === 1 ? D / 13 : .52, n === 1 ? 0 : q.s * .12, 9));
+          g.look = [Math.sign(x - g.x) * .85, .1]; g.leg = way.shift(); g.more = way; // a shuffle, or a few skips
+        }
+      }
+      // where it looks: at the light and at you while it gives the hint, at the pointer when that is near, else as it goes
+      const over = sm((u - .5) / .3) - sm((u - 1.9) / .3) + sm((u - 3) / .3) - sm((u - 5) / .35), a = told ? [over, -.12 * over] : d < 400 ? [Math.max(-1, Math.min(1, (tx - q.x - g.x) / 90)), Math.max(-1, Math.min(1, (ty - q.y - g.y) / 90))] : g.look, f = Math.min(1, dt * 9);
+      g.gx += (a[0] - g.gx) * f; g.gy += (a[1] - g.gy) * f;
+      if (told && u > .7 && u < 1.1) g.h = 4 * Math.sin(Math.PI * (u - .7) / .4); else if (!g.leg) g.h = 0;
+      if (Math.hypot(g.x - g.ax, g.y - g.ay) > 2) { g.ax = g.x; g.ay = g.y; trip.aim(); } // the button goes along
+    };
     /* A click (or a tap, or Enter) on ID 0 sends it to the Moon, and one on the Moon brings it back.
        It is one button that is always where ID 0 is, or where it is about to land; while it flies
        there is nothing to press. Sent by hand it stays longer, so that there is time to call it back. */
@@ -492,7 +520,7 @@
       if (F || !ready) return; const to = trip.loc === 'sun' ? 'name' : 'sun'; if (to === 'sun' && (trip.loc !== 'name' || !trip.name.here())) return;
       if (!calm()) { sent = to === 'sun'; trip.fly(to); return; }
       if (to === 'sun' && !S) return; // where nothing moves it is simply there, or here
-      nook = false; trip.loc = to; sunA = to === 'sun' ? 1 : 0; if (to === 'sun') trip.name.off(); else { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, air.width, air.height); trip.name.rest(700); } spin(); trip.aim();
+      nook = false; still(); trip.loc = to; sunA = to === 'sun' ? 1 : 0; if (to === 'sun') trip.name.off(); else { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, air.width, air.height); trip.name.rest(700); } spin(); trip.aim();
     });
     // a finger on ID 0 is meant for ID 0, not for the torch
     for (const k of ['pointerdown', 'pointermove', 'pointerup']) tap.addEventListener(k, e => { if (e.pointerType !== 'mouse') e.stopPropagation(); });
@@ -500,14 +528,14 @@
     trip.sized = w => {
       if (width && Math.abs(w - width) > 2 && ready) trip.reset();
       width = w; const d = Math.min(2, devicePixelRatio || 1), h = Math.min(hero.offsetHeight, Math.max(S ? S.y : 0, P ? P.y : 0, 260) + 260);
-      box = { w, h, d }; air.width = Math.round(w * d); air.height = Math.round(h * d); air.style.width = w + 'px'; air.style.height = h + 'px'; if (!air.isConnected) hero.append(air); spin(); trip.aim();
+      box = { w, h, d }; air.width = Math.round(w * d); air.height = Math.round(h * d); air.style.width = w + 'px'; air.style.height = h + 'px'; if (!air.isConnected) hero.append(air); if (trip.loc === 'sun' && base() && !base().ok(spot().x, spot().y)) still(); spin(); trip.aim();
     };
     trip.can = () => ready && (!!S || tells()) && !calm() && !F;
     // where a figure is, and its lit points in the hero's px
     const put = (loc, coming) => {
       if (loc === 'name') return trip.name.sheet(coming);
       const q = loc === 'sun' ? spot() : P && { x: P.x, y: P.y + P.zy, s: P.z }; if (!q) return null;
-      const d = Math.min(2, devicePixelRatio || 1), f = figure(q.s, { t: clock, look: [0, 0] }, d); return { im: f, d, x: q.x - q.s * 1.2, y: q.y - q.s * 1.2 };
+      const d = Math.min(2, devicePixelRatio || 1), f = figure(q.s, loc === 'sun' ? { t: tick0, look: [roam.gx, roam.gy], up: roam.h, legs: roam.legs } : { t: clock, look: [0, 0] }, d); return { im: f, d, x: q.x - q.s * 1.2, y: q.y - q.s * 1.2 };
     };
     const points = (q, n, ux, uy) => {
       const { width: w, height: h } = q.im, px = q.im.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, all = [];
@@ -519,7 +547,7 @@
     const mid = L => L.reduce((a, p) => [a[0] + p[0] / L.length, a[1] + p[1] / L.length], [0, 0]);
     trip.fly = to => {
       if (F || !ready || calm() || trip.loc === to) return;
-      if (to === 'sun') nook = tells();
+      if (to === 'sun') { nook = tells(); still(); }
       const from = trip.loc, a = put(from, false); if (!a) return; const a2 = { ...a, im: copy(a.im) }, b = put(to, true); if (!b) return;
       const dx = b.x - a.x, dy = b.y - a.y, D = Math.hypot(dx, dy) || 1, n = innerWidth <= 760 ? 620 : 950, A1 = points(a2, n, dx / D, dy / D), B1 = points(b, n, dx / D, dy / D); if (!A1 || !B1) return;
       const m = mid(A1), e = mid(B1), lift = Math.min(150, D * .3), g = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
@@ -536,7 +564,7 @@
     function land(to) {
       F = null; trip.loc = to; trip.aim();
       if (to === 'name') { sent = false; trip.name.land(); if (near) trip.fly('home'); }
-      else if (to === 'sun') { since = performance.now(); }
+      else if (to === 'sun') { since = performance.now(); stay = sent ? STAY : (nook ? HINT : 8000) + any(0, 2500); }
       else { seenLit = performance.now(); clearTimeout(timer); timer = setTimeout(dusky, 1000); }
     }
     // the dark side again unlit for a while: ID 0 goes back to the name
@@ -562,17 +590,14 @@
         x.restore();
         if (u > T + .5) { const { from, to } = F; show(from, from === 'name' ? 1 : 0); if (from === 'name') trip.name.off(); show(to, 1); land(to); }
       } else if (trip.loc === 'sun') {
-        const u = (now - since) / 1000; lamp(u, dt, sent ? STAY / 1000 - 1.7 : 4.6); sunny(u); if (near) trip.fly('home'); else if (now - since > (sent ? STAY : nook ? HINT : 5000) || nook && held && P.side) trip.fly('name'); // on a phone the words need its place
+        const u = (now - since) / 1000; stroll(u, dt, stay / 1000 - u); lamp(u, dt, stay / 1000 - 1.7); sunny(); if (near) trip.fly('home'); else if (now - since > stay && !(roam.leg && roam.h) || nook && held && P.side) trip.fly('name'); // on a phone the words need its place
       } else lamp(-1, dt); // back at the name: whatever is left of the hint still fades
       if (F || trip.loc === 'sun' || glow > 0) raf = requestAnimationFrame(tick);
     }
     // in the sunlight: the same greys as the ground, a little clearer where the torch passes
-    const sunny = (u = 0) => {
-      const S = spot(); if (!S) return; const d = inside ? Math.hypot(tx - S.x, ty - S.y) : 1e4, near = Math.max(0, 1 - d / 170), w = Math.sin(tick0 * .9);
-      // beside the hidden alien: a small hop, a look over there, one at you, and over there again
-      const over = nook ? sm((u - .5) / .3) - sm((u - 1.9) / .3) + sm((u - 3) / .3) - sm((u - 5) / .35) : 0, hop = nook ? 4 * Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, (u - .7) / .4)))) : 0;
-      const look = nook && u < 6 ? [over, -.12 * over] : d < 400 ? [Math.max(-1, Math.min(1, (tx - S.x) / 90)), Math.max(-1, Math.min(1, (ty - S.y) / 90))] : [Math.max(-1, Math.min(1, w * 1.6)), -.15];
-      const f = figure(S.s, { t: tick0, look: calm() ? [0, 0] : look, still: calm() }), n = S.s * 2.4; x.save(); x.globalAlpha = sunA * (nook ? .95 : .8 + .2 * near); x.drawImage(f, S.x - n / 2, S.y - n / 2 - hop, n, n); x.restore();
+    const sunny = () => {
+      const q = spot(); if (!q) return; const near = Math.max(0, 1 - (inside ? Math.hypot(tx - q.x, ty - q.y) : 1e4) / 170), n = q.s * 2.4;
+      const f = figure(q.s, { t: tick0, look: [roam.gx, roam.gy], up: roam.h, legs: roam.legs, still: calm() }); x.save(); x.globalAlpha = sunA * (nook ? .95 : .8 + .2 * near); x.drawImage(f, q.x - n / 2, q.y - n / 2, n, n); x.restore();
     };
     // the hint: u seconds after landing (below 0: not there, and what is left of it fades)
     const form = document.createElement('canvas'), ease = (v, on, up, down, dt) => Math.max(0, Math.min(1, v + (on ? dt / up : -dt / down)));
@@ -582,7 +607,7 @@
       if (glow <= 0) { if (was > 0) hc.clearRect(0, 0, hint.width, hint.height); return; } if (!P || !N) return;
       const d = Math.min(2, devicePixelRatio || 1), w = 340, h = 200, L = P.x - 200, Tt = P.y - 88, mx = pic.offsetLeft, my = pic.offsetTop, mw = pic.offsetWidth, W = Math.round(w * d), Hh = Math.round(h * d), g = sm(glow), k = sm(shape);
       if (hint.width !== W) { hint.width = W; hint.height = Hh; hint.style.width = w + 'px'; hint.style.height = h + 'px'; } hint.style.left = L + 'px'; hint.style.top = Tt + 'px';
-      const px = P.x - L, py = P.y - Tt, nx = N.x - L, ny = N.y - Tt, q = soil.naturalWidth / mw; hc.setTransform(d, 0, 0, d, 0, 0); hc.globalCompositeOperation = 'copy';
+      const px = P.x - L, py = P.y - Tt, nx = spot().x - L, ny = spot().y - Tt, q = soil.naturalWidth / mw; hc.setTransform(d, 0, 0, d, 0, 0); hc.globalCompositeOperation = 'copy';
       hc.drawImage(soil, (L - mx) * q, (Tt - my) * q, w * q, h * q, 0, 0, w, h);
       // the shape: only where no light comes back, with a little of its own grey on the lit side
       if (k > 0) {
@@ -606,7 +631,7 @@
     };
     // hidden behind the name, with nothing in the air
     trip.reset = () => {
-      F = null; sunA = 0; sent = false; glow = shape = 0; b.classList.remove('hint', 'eyes'); hc.clearRect(0, 0, hint.width, hint.height); near = near && A.name === '0'; clearTimeout(timer); cancelAnimationFrame(raf); raf = 0; if (box) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, air.width, air.height); }
+      F = null; sunA = 0; sent = false; still(); glow = shape = 0; b.classList.remove('hint', 'eyes'); hc.clearRect(0, 0, hint.width, hint.height); near = near && A.name === '0'; clearTimeout(timer); cancelAnimationFrame(raf); raf = 0; if (box) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, air.width, air.height); }
       const was = trip.loc; trip.loc = near && ready ? 'home' : 'name'; homeA = trip.loc === 'home' ? 1 : 0; if (trip.loc !== 'name') trip.name.off(); else if (was !== 'name') trip.name.rest(700); if (trip.loc !== 'name') timer = setTimeout(dusky, 1000); trip.aim();
     };
     trip.ready = () => { ready = true; if (A.name === '0' && near && !calm()) { trip.loc = 'home'; homeA = 1; seenLit = performance.now(); timer = setTimeout(dusky, 1000); } else { trip.loc = 'name'; homeA = 0; if (calm()) trip.lit = near && A.name === '0'; } trip.aim(); };
