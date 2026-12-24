@@ -316,7 +316,17 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     dry = '--dry-run' in sys.argv
     root = Path(args[0] if args else '.')
-    items = works(fetch())
+    data = fetch()
+    if dry:  # preview: show which fields ORCID gives, so new ones (such as featured works) can be used
+        keys = {}
+        for g in data.get('group') or []:
+            for w in g.get('work-summary') or []:
+                for k, v in w.items():
+                    keys.setdefault(k, set()).add(json.dumps(v)[:80] if not isinstance(v, (dict, list)) else type(v).__name__)
+        for k, v in sorted(keys.items()):
+            print('field', k, sorted(v)[:12])
+        print('group fields', sorted({k for g in data.get('group') or [] for k in g}))
+    items = works(data)
     if not items:
         raise SystemExit('ORCID returned no works; leaving the pages as they are')
     for w in items:
