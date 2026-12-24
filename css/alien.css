@@ -1,21 +1,46 @@
 /* the visitor's alien on the Moon's dark side (js/alien.js) */
-.alien-cv { position: absolute; z-index: 0; pointer-events: none; }
-.alien-light { position: absolute; z-index: 2; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; --k: 0; }
+@property --tr { syntax: '<length>'; inherits: true; initial-value: 0px; }
+/* one beam for everything on the Moon: it opens and closes slowly, and falls off smoothly */
+.hero .moon { --R: min(190px, 26vw); --tr: calc(var(--R) * .35); transition: --tr 1.5s cubic-bezier(.3, .1, .2, 1);
+  --beam: #000 0, rgba(0, 0, 0, .93) 14%, rgba(0, 0, 0, .75) 27%, rgba(0, 0, 0, .55) 38%, rgba(0, 0, 0, .32) 50%, rgba(0, 0, 0, .15) 62%, rgba(0, 0, 0, .05) 71%, transparent 80%; }
+@media (max-width: 760px) { .hero .moon { --R: 34vw; } }
+.hero .moon.torch, .hero .moon.held { --tr: var(--R); }
+@media (max-width: 760px) { .hero .moon.held { --tr: calc(var(--R) * 1.45); } }
+.hero .moon img.moon-lit, .hero .moon .moon-glow, .hero .moon .moon-night, .hero .moon .alien-cv { opacity: 0; transition: opacity 1.3s cubic-bezier(.4, 0, .3, 1); }
+.hero .moon.held img.moon-lit { opacity: .7; }
+.hero .moon.held .moon-glow, .hero .moon.torch .moon-glow { opacity: 1; }
+.hero .moon.torch .moon-night, .hero .moon.held .moon-night { opacity: .6; }
+.hero .moon.torch .alien-cv, .hero .moon.held .alien-cv { opacity: .86; }
+.hero .moon img.moon-lit { -webkit-mask-image: radial-gradient(circle var(--tr) at var(--tx, -999px) var(--ty, -999px), var(--beam)), linear-gradient(180deg, #000 0, #000 30%, rgba(0, 0, 0, .35) 58%, transparent 80%);
+  mask-image: radial-gradient(circle var(--tr) at var(--tx, -999px) var(--ty, -999px), var(--beam)), linear-gradient(180deg, #000 0, #000 30%, rgba(0, 0, 0, .35) 58%, transparent 80%); }
+/* the ground of the night side, as the picture itself has it, lifted (img/moon-night.webp) */
+.hero .moon .moon-night { position: absolute; left: 47%; top: 52px; width: min(1320px, 96vw); aspect-ratio: 1800 / 1801; pointer-events: none; background: 0 0 / 100% 100% no-repeat; mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(circle var(--tr) at var(--tx, -999px) var(--ty, -999px), var(--beam)); mask-image: radial-gradient(circle var(--tr) at var(--tx, -999px) var(--ty, -999px), var(--beam)); }
+@media (max-width: 760px) { .hero .moon .moon-night { left: 34vw; top: 40px; width: 140vw; } }
+.hero .moon .alien-cv { position: absolute; z-index: 1; pointer-events: none;
+  -webkit-mask-image: radial-gradient(circle var(--tr) at calc(var(--tx, -999px) - var(--ox, 0px)) calc(var(--ty, -999px) - var(--oy, 0px)), var(--beam));
+  mask-image: radial-gradient(circle var(--tr) at calc(var(--tx, -999px) - var(--ox, 0px)) calc(var(--ty, -999px) - var(--oy, 0px)), var(--beam)); }
+@media (prefers-reduced-motion: reduce) { .hero .moon { transition: none; } .hero .moon .alien-cv, .hero .moon .moon-night { transition-duration: .4s; } }
+.alien-light { position: absolute; z-index: 2; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 /* while the alien is out, the keyboard ring goes around the figure, not across its face */
 .alien-light[aria-expanded='true']:focus-visible { outline: 1px solid rgba(66, 192, 226, .5); outline-offset: calc(var(--s, 60px) / 2 - 14px); border-radius: 50%; }
-.alien-light[hidden], .alien-cv[hidden] { display: none; }
-.alien-light::before { content: ''; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #d9f6ff;
-  box-shadow: 0 0 6px 1px rgba(66, 192, 226, .9), 0 0 18px 4px rgba(66, 192, 226, .35); opacity: calc(.75 * (1 - var(--k))); }
+.alien-light i { position: absolute; inset: 0; transition: opacity 1.1s ease; }
+.alien-light.near i { opacity: 0; }
+.alien-light[hidden], .hero .moon .alien-cv[hidden] { display: none; }
+.alien-light i::before { content: ''; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #d9f6ff;
+  box-shadow: 0 0 6px 1px rgba(66, 192, 226, .9), 0 0 18px 4px rgba(66, 192, 226, .35); opacity: .6; }
 @media (prefers-reduced-motion: no-preference) {
-  .alien-light.on::before { animation: alien-twinkle 7.3s ease-in-out infinite; }
-  .motion-off .alien-light::before { animation: none; }
+  .alien-light.on i::before { animation: alien-twinkle 7.3s ease-in-out infinite; }
+  .motion-off .alien-light i::before { animation: none; }
 }
 @keyframes alien-twinkle {
-  0%, 100% { opacity: calc(.3 * (1 - var(--k))); transform: scale(.8); }
-  9% { opacity: calc(1 * (1 - var(--k))); transform: scale(1.15); }
-  15% { opacity: calc(.45 * (1 - var(--k))); transform: scale(.9); }
-  21% { opacity: calc(.9 * (1 - var(--k))); transform: scale(1.05); }
-  46% { opacity: calc(.35 * (1 - var(--k))); transform: scale(.8); }
-  68% { opacity: calc(.75 * (1 - var(--k))); transform: scale(1); }
+  0%, 100% { opacity: .3; transform: scale(.8); }
+  9% { opacity: 1; transform: scale(1.15); }
+  15% { opacity: .45; transform: scale(.9); }
+  21% { opacity: .9; transform: scale(1.05); }
+  46% { opacity: .35; transform: scale(.8); }
+  68% { opacity: .75; transform: scale(1); }
 }
 .alien-say { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* ID 0 peeking out from behind the name */
+.alien-peek { position: absolute; z-index: 0; pointer-events: none; }
