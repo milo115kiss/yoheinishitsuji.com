@@ -24,8 +24,11 @@
 .alien-light { position: absolute; z-index: 2; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 /* while the alien is out, the keyboard ring goes around the figure, not across its face */
 .alien-light[aria-expanded='true']:focus-visible { outline: 1px solid rgba(66, 192, 226, .5); outline-offset: calc(var(--s, 60px) / 2 - 14px); border-radius: 50%; }
-.alien-light i { position: absolute; inset: 0; transition: opacity 1.1s ease; }
-.alien-light.near i { opacity: 0; }
+.alien-light i { position: absolute; inset: 0; transition: opacity 1.1s ease, transform 1.4s cubic-bezier(.4, 0, .3, 1); }
+/* ID 0 has come to stand beside it: the light grows a little */
+.alien-light.hint i { transform: scale(1.9); }
+.hero .moon .alien-hint { position: absolute; pointer-events: none; mix-blend-mode: screen; }
+.alien-light.near i, .alien-light.eyes i { opacity: 0; }
 .alien-light[hidden], .hero .moon .alien-cv[hidden] { display: none; }
 .alien-light i::before { content: ''; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #d9f6ff;
   box-shadow: 0 0 6px 1px rgba(66, 192, 226, .9), 0 0 18px 4px rgba(66, 192, 226, .35); opacity: .6; }

@@ -7,6 +7,8 @@
   if (!window.crypto || !crypto.getRandomValues) return;
   const KEY = 'alien', AZ = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // no I, L, O or U, which are easy to misread
   const ok = s => /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{2}$/.test(s || '') || s === '0';
+  let met = false; try { met = !!localStorage.getItem('alien-met'); } catch {} // has this browser's alien been seen in the light yet?
+  const meeting = () => { if (!met) { met = true; try { localStorage.setItem('alien-met', '1'); } catch {} } };
   const fresh = () => [...crypto.getRandomValues(new Uint8Array(10))].map(v => AZ[v & 31]).join('').replace(/^(.{4})(.{4})/, '$1-$2-');
   let mine = null;
   const keep = s => { mine = s; try { localStorage.setItem(KEY, s); } catch {} return s; };
@@ -336,12 +338,12 @@
   const c = cv.getContext('2d');
   let homeA = 0; if (A.name === '0') { trip.loc = 'home'; homeA = 1; meet('0'); }
   // the real ground of the night side (moon-night.webp), fetched once the page has settled
-  const ground = () => { night.style.backgroundImage = `url(${pic.getAttribute('src').replace(/moon\.webp.*$/, 'moon-night.webp')})`; };
+  const soil = new Image(), ground = () => { soil.src = pic.getAttribute('src').replace(/moon\.webp.*$/, 'moon-night.webp'); night.style.backgroundImage = `url(${soil.src})`; };
   if (document.readyState === 'complete') setTimeout(ground, 900); else addEventListener('load', () => setTimeout(ground, 900));
 
   // the Moon's day side ends along this line (x at a height y, as parts of the picture)
   const dusk = y => y < .105 ? .455 : y < .21 ? .455 - (y - .105) * 1.38 : Math.max(.24, .31 - (y - .21) * .29);
-  let P = null, S = null; // { x, y, s, side, R } in the hero's own px; S is where ID 0 lands on the sunlit side
+  let P = null, S = null, N = null; // { x, y, s, side, R } in the hero's own px; S is where ID 0 lands on the sunlit side, N beside the hidden alien
   // ID 0 on a sheet of its own, 2.4 times its size, so that it can fade as a whole
   const Z = A.name === '0' ? A : make('0'), leaf = document.createElement('canvas');
   const figure = (s, o, k = Math.min(2, devicePixelRatio || 1)) => { const n = Math.ceil(s * 2.4 * k); if (leaf.width !== n) leaf.width = leaf.height = n; const x = leaf.getContext('2d', { willReadFrequently: true });
@@ -370,6 +372,8 @@
     P = best; b.hidden = !P; cv.hidden = !P;
     // On the Moon ID 0 is as small as it can be and still read as the eye, there and at home alike
     const small = phone ? 20 : 24; if (P) { P.z = small; P.zy = P.side ? 0 : -Z.foot * (P.s - small); }
+    // beside the hidden alien, on the same ground, on the side the Sun comes from
+    N = P && { x: P.x - (phone ? 42 : 54), y: P.y - (P.s - small) * Z.foot + 2, s: small };
     // ID 0's own landing place: in the sunlight, clear of the text and of the visitor's alien
     if (P) busy.push(P.side ? [P.x - P.s / 2 - 118, P.y - P.s / 2, P.x + P.s * .8, P.y + P.s / 2] : [P.x - 70, P.y - P.s / 2, P.x + 70, P.y + P.s / 2 + 40]);
     S = null;
@@ -398,7 +402,7 @@
 
   /* How much is seen is left to the beam: the mask in alien.css has the torch's own fall-off, so the
      figure, its words and the ground all come out of the dark together, point by point. */
-  let tx = -1e4, ty = -1e4, hx = 0, hy = 0, finger = false, inside = false, held = false, pin = 0, until = 0, raf = 0, last = 0, clock = 0, seen = true;
+  let tx = -1e4, ty = -1e4, hx = 0, hy = 0, finger = false, inside = false, held = false, close0 = 0, pin = 0, until = 0, raf = 0, last = 0, clock = 0, seen = true;
   const calm = () => reduce || root.classList.contains('motion-off');
   const wake = () => { if (!raf && P && seen) { last = 0; raf = requestAnimationFrame(frame); } };
   function frame(now) {
@@ -407,7 +411,8 @@
     const dt = last ? Math.min(.08, (now - last) / 1000) : .03; last = now; clock += calm() ? 0 : dt;
     if (held && pin && now > pin) close();
     const lit = held || inside; if (lit) until = now + 1800;
-    b.classList.toggle('near', held || inside && Math.hypot(tx - P.x, ty - P.y) < P.R * .62); // the little light gives way to the figure
+    const by = held || inside && Math.hypot(tx - P.x, ty - P.y) < P.R * .62; b.classList.toggle('near', by); // the little light gives way to the figure
+    if (!by) close0 = 0; else if ((close0 += dt) > .7) meeting();
     // a held light slides from the finger to where it takes in the figure and the words
     if (held && finger && !calm()) { hx += (P.cx - hx) * .1; hy += (P.cy - hy) * .1; beamAt(hx, hy); }
     const lx = Math.max(-1, Math.min(1, (tx - P.x) / 90)), ly = Math.max(-1, Math.min(1, (ty - P.y) / 90)), m = words();
@@ -427,7 +432,7 @@
   }
   const beamAt = (x, y) => { moon.style.setProperty('--tx', x - pic.offsetLeft + 'px'); moon.style.setProperty('--ty', y - pic.offsetTop + 'px'); };
   const open = () => {
-    if (!P) return; held = true; pin = reduce ? 0 : performance.now() + 9000; b.setAttribute('aria-expanded', 'true'); say.textContent = words().join(' ');
+    if (!P) return; held = true; meeting(); pin = reduce ? 0 : performance.now() + 9000; b.setAttribute('aria-expanded', 'true'); say.textContent = words().join(' ');
     if (inside && finger) { hx = tx; hy = ty; } else if (!inside || reduce) { hx = P.cx; hy = P.cy; beamAt(hx, hy); }
     moon.classList.add('held'); wake(); };
   function close() { held = false; pin = 0; b.setAttribute('aria-expanded', 'false'); say.textContent = ''; moon.classList.remove('held'); wake(); }
@@ -458,17 +463,23 @@
     if (!trip.name) return;
     const air = document.createElement('canvas'); air.className = 'alien-air'; air.setAttribute('aria-hidden', 'true');
     const x = air.getContext('2d'), sm = v => (v = Math.max(0, Math.min(1, v))) * v * (3 - 2 * v), mix = (a, b, k) => a + (b - a) * k, T = 2.5;
-    let box = null, width = 0, F = null, raf = 0, last = 0, sunA = 0, since = 0, litA = 0, near = false, seenLit = 0, timer = 0, ready = false, tick0 = 0;
+    let box = null, width = 0, F = null, raf = 0, last = 0, sunA = 0, since = 0, litA = 0, near = false, seenLit = 0, timer = 0, ready = false, tick0 = 0, nook = false, glow = 0, shape = 0;
+    /* Until a visitor has met their own alien, ID 0 lands right beside its hiding place and gives a
+       hint: its eye lights the ground a little, it looks over there and back at you, and against the
+       lit ground a shape stands out for a moment, and blinks. Nothing more is shown, and no ID.
+       Afterwards ID 0 goes to its own place in the sunlight. */
+    const hint = document.createElement('canvas'), hc = hint.getContext('2d'), HINT = 6300; hint.className = 'alien-hint'; hint.setAttribute('aria-hidden', 'true'); moon.append(hint);
+    const tells = () => !met && A.name !== '0' && !!N && soil.complete && soil.naturalWidth > 0, spot = () => (nook && N ? N : S);
     trip.sized = w => {
       if (width && Math.abs(w - width) > 2 && ready) trip.reset();
       width = w; const d = Math.min(2, devicePixelRatio || 1), h = Math.min(hero.offsetHeight, Math.max(S ? S.y : 0, P ? P.y : 0, 260) + 260);
       box = { w, h, d }; air.width = Math.round(w * d); air.height = Math.round(h * d); air.style.width = w + 'px'; air.style.height = h + 'px'; if (!air.isConnected) hero.append(air); spin();
     };
-    trip.can = () => ready && !!S && !calm() && !F;
+    trip.can = () => ready && (!!S || tells()) && !calm() && !F;
     // where a figure is, and its lit points in the hero's px
     const put = (loc, coming) => {
       if (loc === 'name') return trip.name.sheet(coming);
-      const q = loc === 'sun' ? S : P && { x: P.x, y: P.y + P.zy, s: P.z }; if (!q) return null;
+      const q = loc === 'sun' ? spot() : P && { x: P.x, y: P.y + P.zy, s: P.z }; if (!q) return null;
       const d = Math.min(2, devicePixelRatio || 1), f = figure(q.s, { t: clock, look: [0, 0] }, d); return { im: f, d, x: q.x - q.s * 1.2, y: q.y - q.s * 1.2 };
     };
     const points = (q, n, ux, uy) => {
@@ -481,6 +492,7 @@
     const mid = L => L.reduce((a, p) => [a[0] + p[0] / L.length, a[1] + p[1] / L.length], [0, 0]);
     trip.fly = to => {
       if (F || !ready || calm() || trip.loc === to) return;
+      if (to === 'sun') nook = tells();
       const from = trip.loc, a = put(from, false); if (!a) return; const a2 = { ...a, im: copy(a.im) }, b = put(to, true); if (!b) return;
       const dx = b.x - a.x, dy = b.y - a.y, D = Math.hypot(dx, dy) || 1, n = innerWidth <= 760 ? 620 : 950, A1 = points(a2, n, dx / D, dy / D), B1 = points(b, n, dx / D, dy / D); if (!A1 || !B1) return;
       const m = mid(A1), e = mid(B1), lift = Math.min(150, D * .3), g = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
@@ -492,7 +504,7 @@
     };
     const copy = im => { const o = document.createElement('canvas'); o.width = im.width; o.height = im.height; o.getContext('2d', { willReadFrequently: true }).drawImage(im, 0, 0); return o; };
     const show = (loc, a) => { if (loc === 'name') trip.name.fade(a); else if (loc === 'sun') sunA = a; else { homeA = a; wake(); } };
-    const strength = loc => loc === 'name' ? 1 : loc === 'sun' ? .8 : .86 * litA;
+    const strength = loc => loc === 'name' ? 1 : loc === 'sun' ? (nook ? .92 : .8) : .86 * litA;
     const spin = () => { if (!raf && box && (F || trip.loc === 'sun' || sunA > 0)) { last = 0; raf = requestAnimationFrame(tick); } };
     function land(to) {
       F = null; trip.loc = to;
@@ -509,7 +521,7 @@
       x.setTransform(box.d, 0, 0, box.d, 0, 0); x.clearRect(0, 0, box.w, box.h);
       if (F) {
         if (!F.t0) F.t0 = now; const u = (now - F.t0) / 1000; show(F.from, F.dark ? 0 : 1 - sm(u / .55)); show(F.to, sm((u - T + .5) / .8));
-        if (sunA > .01) sunny();
+        lamp(F.to === 'sun' && u > T - .3 ? 0 : -1, dt); if (sunA > .01) sunny();
         const sa = F.dark ? 0 : strength(F.from), ea = strength(F.to), B = Array.from({ length: 48 }, () => []), { m, e, c: k } = F, px = -(e[1] - m[1]), py = e[0] - m[0], pl = Math.hypot(px, py) || 1, end = 1 - sm((u - T + .15) / .6), start = sm(u / .3);
         for (const g of F.L) {
           const v = Math.max(0, Math.min(1, (u - g.w) / (T - .85))), t = v < .5 ? 4 * v * v * v : 1 - (2 - 2 * v) ** 3 / 2, h = Math.sin(Math.PI * t), i = 1 - t;
@@ -522,13 +534,42 @@
         B.forEach((L, l) => { const a = Math.min(1, (l + .5) / 46) * start * end; x.fillStyle = `rgba(${mix(214, 176, cool) | 0},${mix(216, 226, cool) | 0},${mix(216, 238, cool) | 0},${a})`; for (let i = 0; i < L.length; i += 3) x.fillRect(L[i] - L[i + 2] / 2, L[i + 1] - L[i + 2] / 2, L[i + 2], L[i + 2]); });
         x.restore();
         if (u > T + .5) { const { from, to } = F; show(from, from === 'name' ? 1 : 0); if (from === 'name') trip.name.off(); show(to, 1); land(to); }
-      } else if (trip.loc === 'sun') { sunny(); if (near) trip.fly('home'); else if (now - since > 5000) trip.fly('name'); }
+      } else if (trip.loc === 'sun') {
+        const u = (now - since) / 1000; lamp(u, dt); sunny(u); if (near) trip.fly('home'); else if (now - since > (nook ? HINT : 5000) || nook && held && P.side) trip.fly('name'); // on a phone the words need its place
+      }
       if (F || trip.loc === 'sun') raf = requestAnimationFrame(tick);
     }
     // in the sunlight: the same greys as the ground, a little clearer where the torch passes
-    const sunny = () => {
-      if (!S) return; const d = inside ? Math.hypot(tx - S.x, ty - S.y) : 1e4, near = Math.max(0, 1 - d / 170), w = Math.sin(tick0 * .9), look = d < 400 ? [Math.max(-1, Math.min(1, (tx - S.x) / 90)), Math.max(-1, Math.min(1, (ty - S.y) / 90))] : [Math.max(-1, Math.min(1, w * 1.6)), -.15];
-      const f = figure(S.s, { t: tick0, look }), n = S.s * 2.4; x.save(); x.globalAlpha = sunA * (.8 + .2 * near); x.drawImage(f, S.x - n / 2, S.y - n / 2, n, n); x.restore();
+    const sunny = (u = 0) => {
+      const S = spot(); if (!S) return; const d = inside ? Math.hypot(tx - S.x, ty - S.y) : 1e4, near = Math.max(0, 1 - d / 170), w = Math.sin(tick0 * .9);
+      // beside the hidden alien: a small hop, a look over there, one at you, and over there again
+      const over = nook ? sm((u - .5) / .3) - sm((u - 1.9) / .3) + sm((u - 3) / .3) - sm((u - 5) / .35) : 0, hop = nook ? 4 * Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, (u - .7) / .4)))) : 0;
+      const look = nook ? [over, -.12 * over] : d < 400 ? [Math.max(-1, Math.min(1, (tx - S.x) / 90)), Math.max(-1, Math.min(1, (ty - S.y) / 90))] : [Math.max(-1, Math.min(1, w * 1.6)), -.15];
+      const f = figure(S.s, { t: tick0, look }), n = S.s * 2.4; x.save(); x.globalAlpha = sunA * (nook ? .95 : .8 + .2 * near); x.drawImage(f, S.x - n / 2, S.y - n / 2 - hop, n, n); x.restore();
+    };
+    // the hint: u seconds after landing (below 0: not there, and what is left of it fades)
+    const form = document.createElement('canvas'), ease = (v, on, up, down, dt) => Math.max(0, Math.min(1, v + (on ? dt / up : -dt / down)));
+    const lamp = (u, dt) => {
+      const on = nook && u >= 0 && !b.classList.contains('near') && !!P && !!N, was = glow;
+      glow = ease(glow, on && u < 4.6, 1.3, 1.5, dt); shape = ease(shape, on && u > 1.2 && u < 3.9, 1.5, 1.3, dt); b.classList.toggle('hint', on && u > .5 && u < 4.9); b.classList.toggle('eyes', on && u > 1.7 && u < 3.7);
+      if (glow <= 0) { if (was > 0) hc.clearRect(0, 0, hint.width, hint.height); return; } if (!P || !N) return;
+      const d = Math.min(2, devicePixelRatio || 1), w = 340, h = 200, L = P.x - 200, Tt = P.y - 88, mx = pic.offsetLeft, my = pic.offsetTop, mw = pic.offsetWidth, W = Math.round(w * d), Hh = Math.round(h * d), g = sm(glow), k = sm(shape);
+      if (hint.width !== W) { hint.width = W; hint.height = Hh; hint.style.width = w + 'px'; hint.style.height = h + 'px'; } hint.style.left = L + 'px'; hint.style.top = Tt + 'px';
+      const px = P.x - L, py = P.y - Tt, nx = N.x - L, ny = N.y - Tt, q = soil.naturalWidth / mw; hc.setTransform(d, 0, 0, d, 0, 0); hc.globalCompositeOperation = 'copy';
+      hc.drawImage(soil, (L - mx) * q, (Tt - my) * q, w * q, h * q, 0, 0, w, h);
+      // the shape: only where no light comes back, with a little of its own grey on the lit side
+      if (k > 0) {
+        const n = P.s * 2.4, m = Math.ceil(n * d), look = [-.5, 0]; if (form.width !== m) form.width = form.height = m; const y = form.getContext('2d');
+        y.setTransform(d, 0, 0, d, 0, 0); y.globalCompositeOperation = 'source-over'; y.clearRect(0, 0, n, n); stand(y, A, n / 2, n / 2, P.s, { t: clock, still: true, look });
+        hc.globalCompositeOperation = 'source-over'; y.globalCompositeOperation = 'source-atop'; const s = y.createLinearGradient(n / 2 - P.s * .42, 0, n / 2 + P.s * .1, 0); s.addColorStop(0, 'rgba(0,0,0,.35)'); s.addColorStop(1, 'rgba(0,0,0,.95)'); y.fillStyle = s; y.fillRect(0, 0, n, n);
+        hc.globalAlpha = k; hc.drawImage(form, px - n / 2, py - n / 2, n, n); hc.globalAlpha = 1;
+      }
+      // the light: from ID 0's eye, and on towards the one it looks at
+      hc.globalCompositeOperation = 'destination-in'; const cx = nx + (px - nx) * .62 * k, R = (innerWidth <= 760 ? 74 : 92) + 28 * k, v = hc.createRadialGradient(0, 0, 0, 0, 0, R); // a pool of light on the ground, so wider than it is high
+      for (const [o, a] of [[0, 1], [.25, .86], [.45, .6], [.65, .3], [.82, .1], [1, 0]]) v.addColorStop(o, `rgba(0,0,0,${a * g})`); hc.fillStyle = v; hc.save(); hc.translate(cx, ny - 6); hc.scale(1, .74); hc.fillRect(-w * 2, -h * 2, w * 4, h * 4); hc.restore();
+      // and once the little light gives way to its eyes: open for a moment, a blink, and gone
+      const e = on ? sm((u - 2.2) / .35) * (1 - sm((u - 3.8) / .35)) * (u > 3 && u < 3.14 ? 0 : 1) : 0; hc.globalCompositeOperation = 'source-over';
+      if (e > 0) for (const i of A.eyes) { const r = Math.max(.9, i[2] * P.s * .4); hc.fillStyle = `rgba(196,232,244,${.85 * e})`; hc.beginPath(); hc.arc(px + i[0] * P.s - r * .5, py - i[1] * P.s, r, 0, 6.2832); hc.fill(); }
     };
     // the light on the dark side, in a browser that is ID 0
     trip.call = v => {
@@ -538,7 +579,7 @@
     };
     // hidden behind the name, with nothing in the air
     trip.reset = () => {
-      F = null; sunA = 0; near = near && A.name === '0'; clearTimeout(timer); cancelAnimationFrame(raf); raf = 0; if (box) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, air.width, air.height); }
+      F = null; sunA = 0; glow = shape = 0; b.classList.remove('hint', 'eyes'); hc.clearRect(0, 0, hint.width, hint.height); near = near && A.name === '0'; clearTimeout(timer); cancelAnimationFrame(raf); raf = 0; if (box) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, air.width, air.height); }
       const was = trip.loc; trip.loc = near && ready ? 'home' : 'name'; homeA = trip.loc === 'home' ? 1 : 0; if (trip.loc !== 'name') trip.name.off(); else if (was !== 'name') trip.name.rest(700); if (trip.loc !== 'name') timer = setTimeout(dusky, 1000);
     };
     trip.ready = () => { ready = true; if (A.name === '0' && near && !calm()) { trip.loc = 'home'; homeA = 1; seenLit = performance.now(); timer = setTimeout(dusky, 1000); } else { trip.loc = 'name'; homeA = 0; if (calm()) trip.lit = near && A.name === '0'; } };
