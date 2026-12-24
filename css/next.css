@@ -1569,4 +1569,7 @@ html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
 .card.has-logo .tx { padding-left: 0; }
 .card .logo { width: 28px; height: 28px; aspect-ratio: auto; object-fit: contain; flex: none; border-radius: 0; }
 .chip.has-logo { display: inline-flex; align-items: center; gap: 6px; }
-.chip .logo { width: 14px; height: 14px; flex: none; }
+.chip .logo { width: auto; height: 14px; flex: none; }
+/* a logo that must keep its own colours (NewsPicks: black) sits on a small light plate */
+.chip .plate { display: inline-flex; background: #fff; border-radius: 4px; padding: 3px 6px; }
+.chip .plate img { display: block; height: 12px; width: auto; }
