@@ -263,21 +263,22 @@ def featured_putcodes():
             return []
 
 # ---- a small theme name on each featured work, found from its title and venue ----
-# (Japanese, English, words that point to it). One per work: the first that fits, in this order,
-# so a method (AI, game theory) wins over the field it is used in.
+# (Japanese, English, words that point to it). Up to MAX_THEMES per work, in this order.
+MAX_THEMES = 2
 THEMES = [
     ('AI', 'AI', r'learning|neural|\blstm\b|\bllms?\b|vision-language|support[- ]vector|artificial intelligence|\bjsai\b|machine'),
     ('ゲーム理論', 'Game theory', r'game theory|evolutionary game|game approach|\bgames?\b'),
     ('アート', 'Art', r'shader art|generative art|\bglsl\b|\bart\b'),
     ('エネルギー', 'Energy', r'geotherm|hydrogen|carbon|\bccus\b|transmutation|renewable|energy|fusion|lithium|reserve'),
-    ('惑星・地球', 'Planets & Earth', r'\bmoon|lunar|moonquake|apollo|\bmars\b|planet|regolith|seism|earthquake|tremor|interferometr|h/v|moho|crust|subsurface|slab|basin|geophys'),
+    ('惑星・地球', 'Planets & Earth', r'\bmoon|lunar|apollo|\bmars\b|planet|regolith|earthquake|tremor|moho|crust|slab|basin|tectonic|subsurface'),
+    ('波動', 'Waves', r'wave|seism|interferometr|reflection|elastic|acoustic|impedance|h/v|coda|quality factor|attenuation|\bq estimation|anisotropy|illumination'),
 ]
 
 
 def themes(w, lang):
     text = f"{w['title']} {w['venue']}".lower()
     found = [ja if lang == 'ja' else en for ja, en, rx in THEMES if re.search(rx, text)]
-    return found[:1]
+    return found[:MAX_THEMES]
 
 def untrack(url):
     # drop analytics tags that some publishers add to their links (_gl, _ga, utm_..., gclid, fbclid)
