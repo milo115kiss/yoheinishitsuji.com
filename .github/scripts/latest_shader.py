@@ -22,7 +22,7 @@ MAX_CODE = 1200          # a post is at most 280 characters; this is only a guar
 UA = 'site-latest-shader/1.0 (+https://yoheinishitsuji.com)'
 DIRECTIVES = {'define', 'undef', 'if', 'ifdef', 'ifndef', 'else', 'elif', 'endif', 'pragma', 'extension', 'line'}
 KEEP = 3                 # the newest works shown first in the list; a fourth pushes out the one added first
-LATEST_HEAD = '/* Written by .github/workflows/latest-shader.yml from posts on X (newest first). Not edited by hand. */\n'
+LATEST_HEAD = '/* Written by .github/workflows/latest-shader.yml from posts on X, in the order they were sent (last sent first; the site shows them newest post first). Not edited by hand. */\n'
 
 
 def key_of(entry):

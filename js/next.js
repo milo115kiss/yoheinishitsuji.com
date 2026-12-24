@@ -7,8 +7,10 @@
   const W = window.SHADER_WORKS || {};
   const S = window.Stage || { set() {}, veil() {}, pause() {}, paused: () => false, ok: false };
   const ja = root.lang === 'ja';
-  // the newest works from X (js/latest.js), newest first, each the work x<post id>
-  const LATEST = [].concat(window.SHADER_LATEST || []).filter(e => e && W['x' + e.id]);
+  // the newest works from X (js/latest.js keeps them in the order they were sent, which decides which one drops
+  // out); shown newest post first. Post ids on X grow with time, so they sort by when each was posted
+  const byPosted = (a, b) => b.id.length - a.id.length || (b.id > a.id ? 1 : b.id < a.id ? -1 : 0);
+  const LATEST = [].concat(window.SHADER_LATEST || []).filter(e => e && W['x' + e.id]).sort(byPosted);
   const still = k => 'url(' + (root.dataset.root || '') + 'img/still/' + k + '.webp)';
 
   /* ---------- header turns solid once you scroll ---------- */
@@ -364,7 +366,7 @@
     };
     requestAnimationFrame(step);
   };
-  // the newest posts on X (js/latest.js) go first in the list, newest at the top, marked as new; the theatre opens on the newest
+  // the newest posts on X go first in the list, the newest post at the top (最新), the others 新作; the theatre opens on it
   const thList = th && th.querySelector('.th-list');
   if (LATEST.length && thList && !thList.querySelector('.latest')) {
     const nowEl = document.querySelector('[data-now]');
