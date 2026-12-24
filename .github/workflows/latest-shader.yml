@@ -28,8 +28,10 @@ permissions:
   contents: write
   pages: write
 
+# The same post sent twice in a row runs once. Different posts run side by side; each one
+# publishes on top of whatever the others published first (see the retry below).
 concurrency:
-  group: latest-shader
+  group: latest-shader-${{ github.event_name }}-${{ inputs.url }}
   cancel-in-progress: false
 
 jobs:
@@ -47,28 +49,31 @@ jobs:
           python3 -m pip install -q --user moderngl numpy pillow
       - name: Self-test (every piece on the site compiles)
         run: xvfb-run -a python3 .github/scripts/latest_shader.py --self-test .
-      - name: Read the post and check its code
-        id: read
+      - name: Read the post, check its code, publish
         if: github.event_name == 'workflow_dispatch'
         env:
           POST_URL: ${{ inputs.url }}
-          DRY: ${{ inputs.dry_run && '--dry-run' || '' }}
-        run: xvfb-run -a python3 .github/scripts/latest_shader.py "$POST_URL" . $DRY
-      - name: Render the newest work as a short loop (shown on weak phones instead of the still)
-        if: github.event_name == 'workflow_dispatch' && !inputs.dry_run && steps.read.outputs.added == '1'
-        run: xvfb-run -a python3 .github/scripts/make_loops.py . "${{ steps.read.outputs.key }}" || echo "The loop could not be rendered; weak phones show the still."
-      - name: Commit and publish
-        if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
-        env:
+          DRY: ${{ inputs.dry_run && '1' || '' }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$(git status --porcelain -- js/latest.js img/still img/loop)" ]; then
-            echo "Nothing changed: this post is already one of the newest works."; exit 0
-          fi
+          if [ -n "$DRY" ]; then xvfb-run -a python3 .github/scripts/latest_shader.py "$POST_URL" . --dry-run; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A -- js/latest.js img/still img/loop
-          git commit -m "Latest shader: $(grep -o 'https://x.com/YoheiNishitsuji/status/[0-9]*' js/latest.js | head -1)"
-          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
-          # pushes made with the workflow's own token may not start a Pages build by themselves
-          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" || echo "Pages build request failed; it will go out with the next push."
+          # another post may publish while this one renders: then start again from the newest site
+          for attempt in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            : > "$RUNNER_TEMP/out"
+            GITHUB_OUTPUT="$RUNNER_TEMP/out" xvfb-run -a python3 .github/scripts/latest_shader.py "$POST_URL" .
+            if ! grep -q '^added=1' "$RUNNER_TEMP/out"; then echo "Nothing changed."; exit 0; fi
+            KEY=$(sed -n 's/^key=\(x[0-9]*\)$/\1/p' "$RUNNER_TEMP/out")
+            xvfb-run -a python3 .github/scripts/make_loops.py . "$KEY" || echo "The loop could not be rendered; weak phones show the still."
+            git add -A -- js/latest.js img/still img/loop
+            git commit -q -m "Latest shader: https://x.com/YoheiNishitsuji/status/${KEY#x}"
+            if git push -q origin HEAD:main; then
+              # pushes made with the workflow's own token may not start a Pages build by themselves
+              gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" || echo "Pages build request failed; it will go out with the next push."
+              exit 0
+            fi
+            echo "Someone else published first; trying again ($attempt)."; sleep $((RANDOM % 10 + 5))
+          done
+          echo "::error::Could not publish after 5 tries."; exit 1
