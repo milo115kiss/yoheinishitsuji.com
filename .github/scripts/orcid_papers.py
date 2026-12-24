@@ -132,6 +132,100 @@ def venue_case(v):
         out.append(w)
     return ' '.join(out)
 
+# ---- a venue ORCID leaves empty is taken from the DOI's own record (Crossref, then DataCite) ----
+# Found names are kept in CACHE, so a day when those services can't be reached changes nothing.
+CACHE = Path(__file__).resolve().parent.parent / 'data' / 'doi-venues.json'
+PREPRINT_SERVERS = {  # DOI prefix -> the name people use for the server
+    '10.31223': 'EarthArXiv', '10.33774': 'Cambridge Open Engage', '10.48550': 'arXiv',
+    '10.21203': 'Research Square', '10.2139': 'SSRN', '10.31219': 'OSF Preprints',
+    '10.1101': 'bioRxiv', '10.20944': 'Preprints.org', '10.22541': 'Authorea', '10.26434': 'ChemRxiv',
+}
+PLACES = {'Delft University of Technology': 'TU Delft'}
+
+
+def _get(url):
+    req = urllib.request.Request(url, headers={'Accept': 'application/json', 'User-Agent': 'yoheinishitsuji.com papers updater'})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r)
+
+
+def _first(x):
+    if isinstance(x, list):
+        x = x[0] if x else ''
+    if isinstance(x, dict):
+        x = x.get('name') or x.get('title') or ''
+    return clean(x or '')
+
+
+def doi_venue(doi):
+    """The venue named by the DOI's record, or '' when there is none or it can't be read."""
+    q = urllib.parse.quote(doi, safe='/')
+    try:
+        m = _get(f'https://api.crossref.org/works/{q}')['message']
+        if m.get('type') == 'posted-content':
+            return PREPRINT_SERVERS.get(doi.split('/')[0]) or _first(m.get('institution')) or _first(m.get('publisher'))
+        if m.get('type') == 'dissertation':
+            return _first(m.get('institution')) or _first(m.get('publisher'))
+        return _first(m.get('container-title')) or _first((m.get('event') or {}).get('name'))
+    except Exception:
+        pass
+    try:
+        a = _get(f'https://api.datacite.org/dois/{q}')['data']['attributes']
+        return _first((a.get('container') or {}).get('title')) or _first(a.get('publisher'))
+    except Exception:
+        return ''
+
+
+def fill_venues(items):
+    try:
+        cache = json.loads(CACHE.read_text(encoding='utf-8'))
+    except Exception:
+        cache = {}
+    new = False
+    for w in items:
+        if w['venue'] or not w['doi']:
+            continue
+        key = w['doi'].lower()
+        if key not in cache:
+            found = doi_venue(w['doi'])
+            if not found:
+                continue  # keep ORCID's label today, try again tomorrow
+            cache[key] = found
+            new = True
+        w['venue'] = venue_case(venue(cache[key]))
+    if new:
+        CACHE.parent.mkdir(parents=True, exist_ok=True)
+        CACHE.write_text(json.dumps(cache, ensure_ascii=False, indent=1, sort_keys=True) + '\n', encoding='utf-8')
+
+
+# ---- venues by the name people use: no ordinal, no "Proceedings of", no "and Exhibition" ----
+SOCIETIES = [  # long name -> short name; (regex, replacement)
+    (r'^(?:The )?\S+ Annual Conference of the Japanese Society for Artificial Intelligence$', 'JSAI {y}'),
+    (r'^Society of Exploration Geophysicists International Exposition and \S+ Annual Meeting.*$', 'SEG Annual Meeting {y}'),
+    (r'^\S+ EAGE Conference (?:and|&) Exhibition.*$', 'EAGE Annual Conference {y}'),
+    (r'^.*\b(SIGGRAPH(?: Asia)? \d{4})(?: Conference Papers| Conference| Technical Papers)?\b(.*)$', None),
+]
+ORDINAL = r'(?:\d+(?:st|nd|rd|th)|First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth)'
+
+
+def short_venue(v, year):
+    if not v:
+        return v
+    for rx, rep in SOCIETIES:
+        m = re.match(rx, v, re.I)
+        if m and rep is None:  # SIGGRAPH (Asia) YYYY plus its programme: Posters, Art Papers, ...
+            part = re.sub(r'^\s*[:\-–]?\s*', '', m.group(2)).strip()
+            return (m.group(1) + (' ' + part if part else '')).strip()
+        if m:
+            return rep.format(y=year).strip()
+    s = re.sub(r'^Proceedings of (?:the )?', '', v)
+    s = re.sub(r'^(?:The )?' + ORDINAL + r' ', '', s)
+    s = re.sub(r'\s*\([^)]*\)\s*$', '', s)  # "(GET 2024)"
+    s = re.sub(r' (?:and|&) Exhibition\b', '', s)
+    if s != v and year and year not in s and re.search(r'Conference|Symposium|Workshop|Meeting|Congress', s):
+        s = f'{s} {year}'
+    return s
+
 def untrack(url):
     # drop analytics tags that some publishers add to their links (_gl, _ga, utm_..., gclid, fbclid)
     u = urllib.parse.urlsplit(url)
@@ -174,7 +268,11 @@ def works(data):
                     'venue': venue_case(venue(clean(val(s, 'journal-title', 'value')))), 'type': s.get('type') or '',
                     'sort': f'{y or "0000"}-{m}-{d}'})
     out.sort(key=lambda w: (w['sort'], w['title']), reverse=True)
-    return out[:LIMIT] if LIMIT else out
+    out = out[:LIMIT] if LIMIT else out
+    fill_venues(out)
+    for w in out:
+        w['venue'] = short_venue(w['venue'], w['year'])
+    return out
 
 
 def render(items, lang):
@@ -184,7 +282,13 @@ def render(items, lang):
         t = html.escape(w['title'])
         if w['url']:
             t = f'<a href="{html.escape(w["url"], quote=True)}" target="_blank" rel="noopener">{t}</a>'
-        meta = ' · '.join(html.escape(b) for b in (w['venue'], TYPES.get(w['type'], ''), w['year']) if b)
+        kind = TYPES.get(w['type'], '')
+        if w['venue'] and (kind in ('Conference', 'Chapter') or kind.lower() in w['venue'].lower()):
+            kind = ''  # the venue already says what it is ("... Conference", "... Posters")
+        if w['type'] == 'dissertation-thesis' and w['venue'] in set(PLACES) | set(PLACES.values()):
+            kind, w = 'PhD thesis', dict(w, venue=PLACES.get(w['venue'], w['venue']))
+        yr = '' if w['year'] and w['year'] in w['venue'] else w['year']
+        meta = ' · '.join(html.escape(b) for b in (w['venue'], kind, yr) if b)
         rows.append(f'  <li><span>{t}</span><span class="yr">{meta}</span></li>' if meta else f'  <li><span>{t}</span></li>')
     out = f'{START}\n<ul class="awards papers">\n' + '\n'.join(rows[:SHOWN]) + '\n</ul>\n'
     if len(rows) > SHOWN:
