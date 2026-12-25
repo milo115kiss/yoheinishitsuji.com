@@ -1576,3 +1576,5 @@ html:not(.stage-on) .now { opacity: 0; pointer-events: none; }
 /* a mark that sits quietly in a line of text */
 .inline-logo { display: inline-block; height: .72em; width: auto; vertical-align: baseline; margin-right: .3em; }
 a:has(> .inline-logo) { white-space: nowrap; }
+/* the name under the portrait 2026-12-25 (the figure itself never goes above .8 opacity) */
+.who-photo figcaption { margin-top: 10px; font-size: 13px; letter-spacing: .02em; color: #c9c9c9; }
