@@ -159,19 +159,34 @@ class GL:
         return float(self.np.asarray(img).mean())
 
 
+def trims(code):
+    """The code, then the same text with what can't be GLSL taken off: emoji and other
+    non-ASCII characters (GLSL is ASCII only, so a 🎄 before the code went in with it),
+    then up to four words of a title or caption on the same line as the code."""
+    yield code
+    plain = re.sub(r'[^\x00-\x7f]+', ' ', code).strip()
+    if plain and plain != code:
+        yield plain
+    words = plain.split(' ')
+    for k in range(1, min(5, len(words))):
+        yield ' '.join(words[k:]).strip()
+        yield ' '.join(words[:-k]).strip()
+
+
 def candidates(text):
     """Code, title pairs: the whole text first, then with lines dropped from the start
-    (a title) and the end (a caption), longest code first."""
+    (a title) and the end (a caption), each also with stray characters and words trimmed
+    off; longest code first, so the most of the post that compiles is what is shown."""
     lines = [l for l in text.split('\n')]
-    out = []
+    out, seen = [], set()
     n = len(lines)
     for a in range(n):
         for b in range(n, a, -1):
-            code = '\n'.join(lines[a:b]).strip()
-            if len(code) < 20 or (';' not in code):
-                continue
             title = next((l for l in lines[:a] if l.strip()), '').strip()
-            out.append((code, title))
+            for code in trims('\n'.join(lines[a:b]).strip()):
+                if len(code) < 20 or (';' not in code) or code in seen:
+                    continue
+                seen.add(code); out.append((code, title))
     out.sort(key=lambda c: -len(c[0]))
     return out
 
@@ -179,8 +194,10 @@ def candidates(text):
 def self_test(site):
     js = (site / 'js/shader.js').read_text()
     wrap, gl, bad = wrapper(site), GL(), 0
-    for k, code in re.findall(r"\n    (\w+): \{\n      post: '[^']*',\n      code: '([^']*)'", js):
-        _, err = gl.compile(wrap(code.replace("\\'", "'")))
+    works = [(k, c.replace("\\'", "'")) for k, c in re.findall(r"\n    (\w+): \{\n      post: '[^']*',\n      code: '([^']*)'", js)]
+    works += [(key_of(e), e['code']) for e in read_latest(site)]   # and the newest works from X
+    for k, code in works:
+        _, err = gl.compile(wrap(code))
         print(k, 'ok' if not err else 'FAIL ' + err[:200]); bad += bool(err)
     sys.exit(1 if bad else 0)
 
