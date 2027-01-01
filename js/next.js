@@ -214,7 +214,7 @@
     const fadePhoto = () => {
       tk = 0;
       const vh = innerHeight, r = whoPhoto.getBoundingClientRect();
-      const e = sm(Math.min((r.bottom - vh * 0.02) / (vh * 0.6), (vh * 0.98 - r.top) / (vh * 0.6)));
+      const e = scrollY < 2 ? 1 : sm(Math.min((r.bottom - vh * 0.02) / (vh * 0.6), (vh * 0.98 - r.top) / (vh * 0.6))); // shown until the first scroll: a search renderer never scrolls
       whoPhoto.style.opacity = (0.8 * e).toFixed(3);
       whoPhoto.style.transform = `translateY(${((1 - e) * 18).toFixed(1)}px)`;
       if (!window.LOWPOWER) whoPhoto.style.filter = `grayscale(${(1 - e).toFixed(2)}) brightness(${(0.7 + 0.3 * e).toFixed(2)})`;
