@@ -1,3 +1,8 @@
+User-agent: Googlebot-Image
+Disallow: /img/moon.webp
+Disallow: /img/moon-night.webp
+Disallow: /img/og-home.jpg
+
 User-agent: *
 Allow: /
 Sitemap: https://yoheinishitsuji.com/sitemap.xml
